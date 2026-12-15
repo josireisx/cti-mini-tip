@@ -1,6 +1,7 @@
 # Secrets & environment variables (NEVER commit real keys)
 .env
 .streamlit/secrets.toml
+.impeccable/config.local.json
 
 # Python
 __pycache__/
