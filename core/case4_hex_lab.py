@@ -387,8 +387,9 @@ def inspect_artifact_in_memory(
     )
 
     # Attempt live MalwareBazaar fetch for hash IOCs when not forcing demo
+    live_msg = ""
     if is_hash and not force_demo:
-        meta, sample_bytes, msg = _fetch_malwarebazaar_live(ioc.normalized, secrets)
+        meta, sample_bytes, live_msg = _fetch_malwarebazaar_live(ioc.normalized, secrets)
         if meta is not None and sample_bytes is not None:
             hits, total_ascii = extract_suspicious_strings(sample_bytes)
             return ArtifactLabResult(
@@ -401,7 +402,7 @@ def inspect_artifact_in_memory(
                 raw_bytes=sample_bytes,
                 suspicious_strings=hits,
                 all_ascii_strings_count=total_ascii,
-                note=msg,
+                note=live_msg,
             )
 
         # Keep non-Phexia live metadata even if get_file failed (e.g., Auth-Key issue)
@@ -416,7 +417,7 @@ def inspect_artifact_in_memory(
                 raw_bytes=b"",
                 suspicious_strings=[],
                 all_ascii_strings_count=0,
-                note=msg,
+                note=live_msg,
             )
 
     # Fallback to safe synthetic in-memory buffer for Phexia case
@@ -463,9 +464,30 @@ def inspect_artifact_in_memory(
             note="Para inspeção Hex/ASCII de artefato binário, informe um hash SHA-256/MD5 ou carregue o Case Phexia.",
         )
 
+    if "hash_not_found" in live_msg:
+        detailed_note = (
+            "Consulta ao vivo realizada no MalwareBazaar (`hash_not_found`): este hash específico não está "
+            "hospedado no repositório MalwareBazaar (ex.: arquivos de teste como EICAR, binários legítimos ou "
+            "amostras privadas). Use um hash catalogado no MalwareBazaar (você pode listar hashes reais de hoje "
+            "na barra lateral em 'Amostras Reais Recentes') ou faça upload seguro em memória abaixo."
+        )
+        mode_label = "AO VIVO (NÃO CATALOGADO NO MALWAREBAZAAR)"
+    elif not secrets.has_abusech:
+        detailed_note = (
+            "ABUSECH_AUTH_KEY não configurada. Adicione a chave gratuita (auth.abuse.ch) em Secrets ou na barra lateral, "
+            "ou faça upload seguro em memória do arquivo/.zip (senha infected) abaixo."
+        )
+        mode_label = "INDISPONÍVEL (SEM CHAVE)"
+    else:
+        detailed_note = (
+            f"{live_msg or 'Não foi possível obter a amostra no MalwareBazaar.'} "
+            "Você também pode fazer upload seguro em memória do arquivo/.zip (senha infected) abaixo."
+        )
+        mode_label = "INDISPONÍVEL"
+
     return ArtifactLabResult(
         available=False,
-        data_mode="INDISPONÍVEL",
+        data_mode=mode_label,
         security_banner=security_banner,
         metadata={"hash": ioc.normalized, "tipo": ioc.ioc_type},
         binary_magic="Amostra não disponível no MalwareBazaar",
@@ -473,12 +495,45 @@ def inspect_artifact_in_memory(
         raw_bytes=b"",
         suspicious_strings=[],
         all_ascii_strings_count=0,
-        note=(
-            "Amostra não encontrada no MalwareBazaar ou ABUSECH_AUTH_KEY não configurada. "
-            "Adicione ABUSECH_AUTH_KEY (gratuita em auth.abuse.ch) na barra lateral ou faça upload "
-            "seguro em memória do arquivo/.zip (senha infected) logo abaixo."
-        ),
+        note=detailed_note,
     )
+
+
+def fetch_recent_malwarebazaar_samples(secrets: AppSecrets, limit: int = 8) -> list[dict]:
+    """Fetch a short list of real recent malware samples from MalwareBazaar for 1-click live testing."""
+    if not secrets.has_abusech:
+        return []
+    try:
+        resp = requests.post(
+            MALWAREBAZAAR_API,
+            data={"query": "get_recent", "selector": "time"},
+            headers={"User-Agent": USER_AGENT, "Auth-Key": secrets.abusech_auth_key},
+            timeout=min(secrets.http_timeout, 10.0),
+        )
+        if resp.status_code != 200:
+            return []
+        body = resp.json()
+        if body.get("query_status") != "ok":
+            return []
+        out: list[dict] = []
+        for item in (body.get("data") or [])[:25]:
+            sha256 = item.get("sha256_hash")
+            size = int(item.get("file_size") or 0)
+            if sha256 and 0 < size <= 4 * 1024 * 1024:
+                out.append(
+                    {
+                        "sha256": sha256,
+                        "signature": item.get("signature") or "Sem assinatura",
+                        "file_type": item.get("file_type") or "bin",
+                        "file_name": item.get("file_name") or sha256[:12],
+                        "file_size": size,
+                    }
+                )
+            if len(out) >= limit:
+                break
+        return out
+    except Exception:
+        return []
 
 
 def inspect_uploaded_bytes_in_memory(

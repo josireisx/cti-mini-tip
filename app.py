@@ -15,6 +15,7 @@ from core.case3_campaign import CampaignCorrelationResult, correlate_campaigns
 from core.case4_hex_lab import (
     CATEGORY_COLORS,
     ArtifactLabResult,
+    fetch_recent_malwarebazaar_samples,
     inspect_artifact_in_memory,
     inspect_uploaded_bytes_in_memory,
     render_hex_ascii_html,
@@ -381,6 +382,25 @@ with st.sidebar:
             args=("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",),
         )
 
+    if secrets.has_abusech and not force_demo:
+        with st.expander("📡 Amostras Reais Recentes (MalwareBazaar Ao Vivo)", expanded=False):
+            if st.button("🔄 Buscar hashes reais de hoje", width="stretch"):
+                with st.spinner("Consultando amostras recentes no MalwareBazaar..."):
+                    st.session_state["mb_recent_samples"] = fetch_recent_malwarebazaar_samples(secrets, limit=6)
+            recent_list = st.session_state.get("mb_recent_samples") or []
+            if recent_list:
+                for item in recent_list:
+                    label = f"{item['signature']} ({item['file_type']}) · {item['sha256'][:10]}..."
+                    st.button(
+                        label,
+                        key=f"mb_pick_{item['sha256']}",
+                        width="stretch",
+                        on_click=_queue_preset_ioc,
+                        args=(item["sha256"],),
+                    )
+            else:
+                st.caption("Clique acima para listar hashes reais submetidos hoje no MalwareBazaar e testar todos os 5 Cases ao vivo.")
+
     # Pipeline Checklist
     res_sidebar = st.session_state.get("pipeline_result")
     st.markdown("---")
@@ -738,10 +758,10 @@ with tab4:
     st.markdown("### Case 4 — Lab Seguro de Visualização de Artefato (MalwareBazaar + Hex/ASCII)")
     st.markdown(f"<div class='security-banner'>🔒 {html.escape(lab.security_banner)}</div>", unsafe_allow_html=True)
     st.markdown(_mode_badge_html(lab.data_mode), unsafe_allow_html=True)
-    if lab.note:
-        st.caption(lab.note)
 
     if lab.available and lab.buffer_size > 0:
+        if lab.note:
+            st.caption(lab.note)
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Arquivo / Assinatura", str(lab.metadata.get("file_name", "N/D")), str(lab.metadata.get("signature", "")))
         m2.metric("Tamanho em Memória", f"{lab.buffer_size:,} bytes")
