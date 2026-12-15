@@ -64,14 +64,17 @@ def _run_full_pipeline_with_delivery(
     secrets: AppSecrets,
     loader_slot,
 ) -> dict:
-    """Execute all 5 stages truthfully while advancing the yellow delivery van across 4 route stops."""
+    """Execute all 5 stages truthfully while advancing the yellow delivery van across 5 real stops:
+    Triagem -> Consenso -> Campanha -> Lab RAM -> SOC.
+    """
     t0 = time.perf_counter()
     preview = raw_ioc.strip() or "Indicador"
 
+    # Stop 0: Triagem
     loader_slot.html(
         build_delivery_loader_html(
             0,
-            "Coletando IOC — identificando formato por Regex e aplicando defang seguro",
+            "Triagem — classificando indicador por Regex e aplicando defang seguro",
             preview,
         )
     )
@@ -80,38 +83,48 @@ def _run_full_pipeline_with_delivery(
         loader_slot.empty()
         return {"valid": False, "ioc": ioc}
 
+    # Stop 1: Consenso
     loader_slot.html(
         build_delivery_loader_html(
             1,
-            "Consultando Comunidade — validando consenso em fontes independentes (regra ≥ 3)",
+            "Consenso — consultando fontes independentes em paralelo (regra ≥ 3)",
             ioc.defanged,
         )
     )
     consensus: ConsensusResult = evaluate_consensus(ioc, secrets, force_demo=force_demo)
 
+    # Stop 2: Campanha
     loader_slot.html(
         build_delivery_loader_html(
             2,
-            "Inspecionando Artefato — lendo amostra em memória RAM e destacando strings suspeitas",
+            "Campanha — cruzando tags da comunidade com feeds públicos RSS de CTI",
             ioc.defanged,
         )
     )
-    lab: ArtifactLabResult = inspect_artifact_in_memory(ioc, secrets, force_demo=force_demo)
-
-    loader_slot.html(
-        build_delivery_loader_html(
-            3,
-            "Em rota de entrega — correlacionando campanhas RSS e montando dossiê YARA, Splunk e JSON",
-            ioc.defanged,
-        )
-    )
-    extracted_tokens = [h.value for h in lab.suspicious_strings[:15]]
     campaign: CampaignCorrelationResult = correlate_campaigns(
         ioc=ioc,
         consensus=consensus,
         timeout=secrets.http_timeout,
         force_demo=force_demo,
-        extra_strings=extracted_tokens,
+    )
+
+    # Stop 3: Lab RAM
+    loader_slot.html(
+        build_delivery_loader_html(
+            3,
+            "Lab RAM — inspecionando amostra em memória e destacando strings suspeitas",
+            ioc.defanged,
+        )
+    )
+    lab: ArtifactLabResult = inspect_artifact_in_memory(ioc, secrets, force_demo=force_demo)
+
+    # Stop 4: SOC
+    loader_slot.html(
+        build_delivery_loader_html(
+            4,
+            "SOC — mapeando MITRE ATT&CK e montando o dossiê YARA, Splunk SPL e JSON",
+            ioc.defanged,
+        )
     )
     soc: SOCArtifactsResult = generate_soc_artifacts(ioc, consensus, campaign, lab)
 
@@ -319,15 +332,15 @@ with st.sidebar:
 
 
 # ---------------------------------------------------------------------------
-# Full-Bleed Flat Andes Yellow Top Bar (No floating box, no 'JA' icon)
+# Single Clean Minimalist Workspace Top Bar (No double yellow bar)
 # ---------------------------------------------------------------------------
 st.html(
-    "<div class='andes-topbar'>"
-    "<div class='andes-topbar-left'>"
-    "<span class='andes-site-title'>Josi Analyzer Malware Web</span>"
-    "<span class='andes-site-desc'>Triagem de indicadores, consenso multi-fonte, laboratório em RAM e exportação SOC</span>"
+    "<div class='ws-topbar'>"
+    "<div>"
+    "<span class='ws-brand-name'><span class='landing-nav-accent'></span>Josi Analyzer Malware Web</span>"
+    "<div class='ws-brand-sub'>Triagem de indicadores, consenso multi-fonte, laboratório em RAM e exportação SOC</div>"
     "</div>"
-    "<div class='andes-topbar-right'>Por Josi</div>"
+    "<div class='ws-brand-owner'>Por Josi</div>"
     "</div>"
 )
 

@@ -255,20 +255,26 @@ def test_streamlit_ui_smoke_and_demo_buttons():
 def test_animated_hero_assets_embedded():
     from core.ui_landing import (
         GLOBAL_DESIGN_CSS,
-        build_animated_stage_html,
         build_delivery_complete_html,
         build_delivery_loader_html,
+        build_threejs_hero_html,
     )
 
     # Zero unsafe_allow_html anywhere in app.py or core/ui_landing.py
     assert "unsafe_allow_html" not in (ROOT / "app.py").read_text(encoding="utf-8")
     assert "unsafe_allow_html" not in (ROOT / "core" / "ui_landing.py").read_text(encoding="utf-8")
 
-    stage_html = build_animated_stage_html()
-    assert stage_html.count("data:image/webp;base64,") == 3
-    assert "ml-slide s3" in stage_html
-    assert "mlPhotoFade" in GLOBAL_DESIGN_CSS
-    assert "Plus Jakarta Sans" in GLOBAL_DESIGN_CSS
+    # Verify real Three.js + GSAP interactive 3D hero scene
+    three_html = build_threejs_hero_html()
+    assert "three.min.js" in three_html
+    assert "gsap.min.js" in three_html
+    assert "0xFFE600" in three_html
+    assert "0x2D3277" in three_html
+    assert "pointermove" in three_html
+    assert "TorusGeometry" in three_html
+
+    # Verify editorial typography + flat primary blue + reduced motion
+    assert "Space Grotesk" in GLOBAL_DESIGN_CSS
     assert "JetBrains Mono" in GLOBAL_DESIGN_CSS
     assert "#3483FA" in GLOBAL_DESIGN_CSS
     assert "#2968C8" in GLOBAL_DESIGN_CSS
@@ -277,14 +283,12 @@ def test_animated_hero_assets_embedded():
     assert "#ffffff" not in GLOBAL_DESIGN_CSS.lower()
     assert "border-left: 4px" not in GLOBAL_DESIGN_CSS
 
-    # Verify Mercado Livre yellow delivery van 4-stage route + compact dossier arrival HTML
-    loader_html = build_delivery_loader_html(2, "Inspecionando Artefato", "kys[.]li")
+    # Verify 5-stop Mercado Livre yellow delivery van loader + compact arrival strip
+    loader_html = build_delivery_loader_html(3, "Lab RAM", "kys[.]li")
     assert "ml-van-svg" in loader_html
     assert "ml-road-dashes" in loader_html
-    assert "Coletando IOC" in loader_html
-    assert "Consultando Comunidade" in loader_html
-    assert "Inspecionando Artefato" in loader_html
-    assert "Em rota de entrega" in loader_html
+    for stop in ("Triagem", "Consenso", "Campanha", "Lab RAM", "SOC"):
+        assert stop in loader_html
 
     done_html = build_delivery_complete_html(1.2, "kys[.]li", "VALIDADO (Alta Confiança)")
     assert "Dossiê entregue" in done_html

@@ -16,15 +16,14 @@ Auditado segundo **Impeccable** (`SKILL.md`, `craft-floor.md`, `typeset.md`, `an
 - **Terminal Forense (Hex/ASCII):** `oklch(17.5% 0.024 264.0)`
 
 ## Tipografia (`typeset.md`)
-- **Interface & Títulos:** `Plus Jakarta Sans` — escala fixa por papel (`--role-display: 2.2rem`, `--role-section: 1.32rem`, `--role-heading: 1.1rem`, `--role-body: 0.98rem`, `--role-meta: 0.875rem`, `--role-caption: 0.785rem`), medida de leitura `45–75ch`, numerais tabulares (`tabular-nums`).
-- **Dados Técnicos, Hashes & Código:** `JetBrains Mono` (restrito a IOCs, Hex/ASCII e blocos YARA/SPL/JSON; nunca usado como adorno de interface).
+- **Display & Títulos:** `Space Grotesk` (título editorial marcante com tracking `-0.035em`).
+- **Leitura & Interface:** `Inter` (escala limpa por papel, medida de leitura `45–75ch`, numerais tabulares `tabular-nums`).
+- **Dados Técnicos, Hashes & Código:** `JetBrains Mono` (restrito a IOCs, Hex/ASCII e blocos YARA/SPL/JSON).
 
-## Refinamento Andes (`critique` + `distill`)
-- **Top bar plana full-bleed** em amarelo Mercado Livre (`border-radius: 0`, borda inferior `1px`, sem ícone monograma genérico).
-- **Zero pílulas pastel redundantes:** status exibido com ponto discreto + texto simples.
-- **Faixa compacta horizontal de metadados:** 5 colunas separadas por divisores verticais `1px` sem caixas empilhadas.
-- **Botão primário plano sólido:** `#3483FA` (hover `#2968C8`), sem degradês.
-- **Renderização HTML/SVG 100% via `st.html()`:** elimina qualquer risco de bloco de código indentado no Markdown.
+## Experiência Interativa ("Sites That Move")
+- **Chrome limpo:** ocultação do header/menu/footer padrão do Streamlit e navbar minimalista única na landing page (sem barra dupla amarela nem ícone `"JA"`).
+- **Hero 3D em Three.js + GSAP:** pacote geométrico 3D em amarelo Mercado Livre (`#FFE600`) com cintas azul-marinho (`#2D3277`), selo `#3483FA` e 3 anéis orbitais de hashes em 3D sobre canvas transparente integrado ao fundo — acompanhando suavemente o cursor (`lerp`), reagindo ao hover com pulso luminoso GSAP e giro ao clique.
+- **Entrega em 5 etapas reais:** caminhão amarelo do Mercado Livre percorre `Triagem → Consenso → Campanha → Lab RAM → SOC` e entrega o dossiê na faixa compacta (~56px), tudo renderizado via `st.html()`.
 
 ## Momento Autoral de Movimento (`animate.md` & `delight.md`)
 - **Caminhão Amarelo de Entrega (SVG autoral):** percorre as 4 etapas reais do pipeline (*Coletando IOC → Consultando Comunidade → Inspecionando Artefato → Em rota de entrega*) sem atrasos artificiais e, ao finalizar, estaciona entregando o dossiê lacrado com transição suave para os resultados (respeitando `prefers-reduced-motion`).
