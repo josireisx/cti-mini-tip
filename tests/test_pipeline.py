@@ -224,6 +224,13 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     assert at.session_state["ioc_input"] == PHEXIA_SHA256
     assert at.session_state["pipeline_result"]["valid"] is True
 
+    # Confirm zero raw HTML tags leaked into markdown blocks (all HTML rendered via st.html)
+    for md in at.markdown:
+        assert "<span" not in md.value
+        assert "<div" not in md.value
+        assert "<svg" not in md.value
+    assert len(at.get("html")) >= 10
+
     # Click sidebar Domain C2 preset button
     dom_btn = [b for b in at.sidebar.button if b.label == "Domínio C2"][0]
     dom_btn.click().run()
@@ -253,18 +260,24 @@ def test_animated_hero_assets_embedded():
         build_delivery_loader_html,
     )
 
+    # Zero unsafe_allow_html anywhere in app.py or core/ui_landing.py
+    assert "unsafe_allow_html" not in (ROOT / "app.py").read_text(encoding="utf-8")
+    assert "unsafe_allow_html" not in (ROOT / "core" / "ui_landing.py").read_text(encoding="utf-8")
+
     stage_html = build_animated_stage_html()
     assert stage_html.count("data:image/webp;base64,") == 3
     assert "ml-slide s3" in stage_html
     assert "mlPhotoFade" in GLOBAL_DESIGN_CSS
-    assert "oklch(" in GLOBAL_DESIGN_CSS
-    assert "Figtree" in GLOBAL_DESIGN_CSS
+    assert "Plus Jakarta Sans" in GLOBAL_DESIGN_CSS
+    assert "JetBrains Mono" in GLOBAL_DESIGN_CSS
+    assert "#3483FA" in GLOBAL_DESIGN_CSS
+    assert "#2968C8" in GLOBAL_DESIGN_CSS
     assert "prefers-reduced-motion" in GLOBAL_DESIGN_CSS
     assert "#000000" not in GLOBAL_DESIGN_CSS
     assert "#ffffff" not in GLOBAL_DESIGN_CSS.lower()
     assert "border-left: 4px" not in GLOBAL_DESIGN_CSS
 
-    # Verify Mercado Livre yellow delivery van 4-stage route + dossier arrival HTML
+    # Verify Mercado Livre yellow delivery van 4-stage route + compact dossier arrival HTML
     loader_html = build_delivery_loader_html(2, "Inspecionando Artefato", "kys[.]li")
     assert "ml-van-svg" in loader_html
     assert "ml-road-dashes" in loader_html

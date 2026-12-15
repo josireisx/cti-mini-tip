@@ -1,7 +1,11 @@
 """Josi Analyzer Malware Web — Plataforma de Inteligência de Ameaças e Detecção.
 
-Design auditado segundo as diretrizes Impeccable (SKILL.md + craft-floor.md) com
-nuances do Mercado Livre e animação de entrega por caminhão durante a triagem.
+Refatoração cirúrgica via Impeccable (critique + distill):
+- 100% st.html() para HTML e SVG (zero risco de HTML quebrado pelo parser Markdown).
+- Barra de topo plana estilo Andes Design System (sem banner arredondado nem monograma 'JA').
+- Sem pílulas pastel redundantes; apenas indicador discreto de ponto + texto.
+- Faixa compacta horizontal de metadados (divisores 1px) e faixa de entrega (~56px).
+- Botão primário sólido plano (#3483FA, hover #2968C8), Plus Jakarta Sans + JetBrains Mono.
 """
 
 from __future__ import annotations
@@ -11,7 +15,7 @@ import time
 import streamlit as st
 
 from core.case1_ioc import IOCProfile, classify_and_normalize_ioc
-from core.case2_consensus import CONSENSUS_THRESHOLD, ConsensusResult, evaluate_consensus
+from core.case2_consensus import ConsensusResult, evaluate_consensus
 from core.case3_campaign import CampaignCorrelationResult, correlate_campaigns
 from core.case4_hex_lab import (
     CATEGORY_COLORS,
@@ -36,10 +40,11 @@ from core.ui_landing import (
     build_delivery_complete_html,
     build_delivery_loader_html,
     render_landing_page,
+    status_dot_html,
 )
 
 # ---------------------------------------------------------------------------
-# Page Config & Impeccable + Mercado Livre Design System
+# Page Config & Design System (via st.html)
 # ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="Josi Analyzer Malware Web",
@@ -47,23 +52,12 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.markdown(GLOBAL_DESIGN_CSS, unsafe_allow_html=True)
+st.html(GLOBAL_DESIGN_CSS)
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Pipeline Execution with Live Yellow Delivery Van
 # ---------------------------------------------------------------------------
-def _mode_badge_html(mode_text: str) -> str:
-    upper = mode_text.upper()
-    if "AO VIVO" in upper and "DEMO" not in upper and "HÍBRIDO" not in upper:
-        return f"<span class='badge badge-success'>{html.escape(mode_text)}</span>"
-    if "HÍBRIDO" in upper:
-        return f"<span class='badge badge-info'>{html.escape(mode_text)}</span>"
-    if "DEMO" in upper or "FALLBACK" in upper:
-        return f"<span class='badge badge-warning'>{html.escape(mode_text)}</span>"
-    return f"<span class='badge badge-neutral'>{html.escape(mode_text)}</span>"
-
-
 def _run_full_pipeline_with_delivery(
     raw_ioc: str,
     force_demo: bool,
@@ -74,50 +68,42 @@ def _run_full_pipeline_with_delivery(
     t0 = time.perf_counter()
     preview = raw_ioc.strip() or "Indicador"
 
-    # Stop 0: Coletando IOC
-    loader_slot.markdown(
+    loader_slot.html(
         build_delivery_loader_html(
             0,
             "Coletando IOC — identificando formato por Regex e aplicando defang seguro",
             preview,
-        ),
-        unsafe_allow_html=True,
+        )
     )
     ioc: IOCProfile = classify_and_normalize_ioc(raw_ioc)
     if not ioc.is_valid:
         loader_slot.empty()
         return {"valid": False, "ioc": ioc}
 
-    # Stop 1: Consultando Comunidade
-    loader_slot.markdown(
+    loader_slot.html(
         build_delivery_loader_html(
             1,
             "Consultando Comunidade — validando consenso em fontes independentes (regra ≥ 3)",
             ioc.defanged,
-        ),
-        unsafe_allow_html=True,
+        )
     )
     consensus: ConsensusResult = evaluate_consensus(ioc, secrets, force_demo=force_demo)
 
-    # Stop 2: Inspecionando Artefato
-    loader_slot.markdown(
+    loader_slot.html(
         build_delivery_loader_html(
             2,
             "Inspecionando Artefato — lendo amostra em memória RAM e destacando strings suspeitas",
             ioc.defanged,
-        ),
-        unsafe_allow_html=True,
+        )
     )
     lab: ArtifactLabResult = inspect_artifact_in_memory(ioc, secrets, force_demo=force_demo)
 
-    # Stop 3: Em rota de entrega
-    loader_slot.markdown(
+    loader_slot.html(
         build_delivery_loader_html(
             3,
             "Em rota de entrega — correlacionando campanhas RSS e montando dossiê YARA, Splunk e JSON",
             ioc.defanged,
-        ),
-        unsafe_allow_html=True,
+        )
     )
     extracted_tokens = [h.value for h in lab.suspicious_strings[:15]]
     campaign: CampaignCorrelationResult = correlate_campaigns(
@@ -129,7 +115,6 @@ def _run_full_pipeline_with_delivery(
     )
     soc: SOCArtifactsResult = generate_soc_artifacts(ioc, consensus, campaign, lab)
 
-    # Truthful completion — zero artificial sleep (Impeccable delight.md)
     elapsed = max(0.1, time.perf_counter() - t0)
     loader_slot.empty()
     return {
@@ -186,7 +171,6 @@ def _back_to_landing() -> None:
 
 
 def _queue_preset_ioc(value: str) -> None:
-    """Callback executed before widgets instantiate, avoiding session_state mutation errors."""
     st.session_state["app_view"] = "workspace"
     st.session_state["ioc_input"] = value
     st.session_state["hex_offset"] = 0
@@ -194,7 +178,6 @@ def _queue_preset_ioc(value: str) -> None:
 
 
 def _queue_enter_submit() -> None:
-    """Run pipeline automatically when user pastes an IOC and presses Enter."""
     val = st.session_state.get("ioc_input", "").strip()
     if val:
         st.session_state["hex_offset"] = 0
@@ -203,7 +186,6 @@ def _queue_enter_submit() -> None:
 
 _init_session_state()
 
-# Landing experience before entering the workbench
 if st.session_state["app_view"] == "landing":
     render_landing_page(
         on_enter_platform=_enter_platform,
@@ -221,24 +203,18 @@ secrets = load_secrets(
 
 
 # ---------------------------------------------------------------------------
-# Sidebar — Clean Structured Controls (Zero Bullets, Zero Monospace Costume)
+# Sidebar — Clean Structured Controls (no 'JA' icon box, no bullets)
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown(
-        """
-        <div style="display:flex;align-items:center;gap:0.65rem;padding-bottom:0.85rem;margin-bottom:0.85rem;border-bottom:1px solid var(--border-line);">
-            <div class="ml-logo-badge" style="width:34px;height:34px;font-size:0.85rem;">JA</div>
-            <div>
-                <div style="font-size:0.95rem;font-weight:700;color:var(--ml-navy);line-height:1.15;">Josi Analyzer</div>
-                <div style="font-size:0.74rem;color:var(--ink-muted);">Malware Web</div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        "<div class='sb-header'>"
+        "<div class='sb-title'>Josi Analyzer</div>"
+        "<div class='sb-sub'>Malware Web</div>"
+        "</div>"
     )
     st.button("Voltar à página inicial", width="stretch", on_click=_back_to_landing)
 
-    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+    st.html("<div style='height:0.5rem;'></div>")
     mode_choice = st.radio(
         "Modo de consulta",
         options=[
@@ -253,23 +229,20 @@ with st.sidebar:
     )
     force_demo = mode_choice.startswith("Demonstração")
 
-    st.markdown("<div class='sb-group-title'>Integrações</div>", unsafe_allow_html=True)
+    st.html("<div class='sb-group-title'>Integrações</div>")
     vt_cls, vt_txt = ("sb-val-ok", "Ativa") if secrets.has_vt else ("sb-val-muted", "Sem chave")
     ab_cls, ab_txt = ("sb-val-ok", "API completa") if secrets.has_abusech else ("sb-val-muted", "Feeds 48h")
     otx_cls, otx_txt = ("sb-val-ok", "Chave ativa") if secrets.has_otx else ("sb-val-ok", "Pública")
     zk_cls, zk_txt = ("sb-val-muted", "Pausado") if force_demo else ("sb-val-ok", "Ao vivo")
 
-    st.markdown(
-        f"""
-        <div class="sb-status-table">
-            <div class="sb-row"><span class="sb-key">VirusTotal v3</span><span class="{vt_cls}">{vt_txt}</span></div>
-            <div class="sb-row"><span class="sb-key">abuse.ch</span><span class="{ab_cls}">{ab_txt}</span></div>
-            <div class="sb-row"><span class="sb-key">AlienVault OTX</span><span class="{otx_cls}">{otx_txt}</span></div>
-            <div class="sb-row"><span class="sb-key">urlscan, CIRCL e DoH</span><span class="{zk_cls}">{zk_txt}</span></div>
-            <div class="sb-row"><span class="sb-key">Feeds RSS CTI</span><span class="{zk_cls}">{zk_txt}</span></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        "<div class='sb-status-table'>"
+        f"<div class='sb-row'><span class='sb-key'>VirusTotal v3</span><span class='{vt_cls}'>{vt_txt}</span></div>"
+        f"<div class='sb-row'><span class='sb-key'>abuse.ch</span><span class='{ab_cls}'>{ab_txt}</span></div>"
+        f"<div class='sb-row'><span class='sb-key'>AlienVault OTX</span><span class='{otx_cls}'>{otx_txt}</span></div>"
+        f"<div class='sb-row'><span class='sb-key'>urlscan, CIRCL e DoH</span><span class='{zk_cls}'>{zk_txt}</span></div>"
+        f"<div class='sb-row'><span class='sb-key'>Feeds RSS CTI</span><span class='{zk_cls}'>{zk_txt}</span></div>"
+        "</div>"
     )
 
     with st.expander("Chaves de API na sessão", expanded=False):
@@ -283,7 +256,7 @@ with st.sidebar:
             otx_override=st.session_state["session_otx_key"],
         )
 
-    st.markdown("<div class='sb-group-title'>Indicadores de referência</div>", unsafe_allow_html=True)
+    st.html("<div class='sb-group-title'>Indicadores de referência</div>")
     st.button(
         "Amostra Real: Phexia (macOS)",
         width="stretch",
@@ -333,38 +306,29 @@ with st.sidebar:
         c3: CampaignCorrelationResult = res_sidebar["campaign"]
         c4: ArtifactLabResult = res_sidebar["lab"]
         c5: SOCArtifactsResult = res_sidebar["soc"]
-        st.markdown("<div class='sb-group-title'>Resumo da entrega</div>", unsafe_allow_html=True)
-        st.markdown(
-            f"""
-            <div class="sb-status-table">
-                <div class="sb-row"><span class="sb-key">Triagem</span><span class="sb-val-ok">{html.escape(res_sidebar['ioc'].ioc_type)}</span></div>
-                <div class="sb-row"><span class="sb-key">Consenso</span><span class="sb-val-ok">{c2.confirmed_sources}/{c2.total_sources_checked}</span></div>
-                <div class="sb-row"><span class="sb-key">Campanhas</span><span class="sb-val-ok">{len(c3.campaigns)}</span></div>
-                <div class="sb-row"><span class="sb-key">Strings em RAM</span><span class="sb-val-ok">{len(c4.suspicious_strings)}</span></div>
-                <div class="sb-row"><span class="sb-key">Técnicas MITRE</span><span class="sb-val-ok">{len(c5.techniques)}</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        st.html("<div class='sb-group-title'>Resumo da entrega</div>")
+        st.html(
+            "<div class='sb-status-table'>"
+            f"<div class='sb-row'><span class='sb-key'>Triagem</span><span class='sb-val-ok'>{html.escape(res_sidebar['ioc'].ioc_type)}</span></div>"
+            f"<div class='sb-row'><span class='sb-key'>Consenso</span><span class='sb-val-ok'>{c2.confirmed_sources}/{c2.total_sources_checked}</span></div>"
+            f"<div class='sb-row'><span class='sb-key'>Campanhas</span><span class='sb-val-ok'>{len(c3.campaigns)}</span></div>"
+            f"<div class='sb-row'><span class='sb-key'>Strings em RAM</span><span class='sb-val-ok'>{len(c4.suspicious_strings)}</span></div>"
+            f"<div class='sb-row'><span class='sb-key'>Técnicas MITRE</span><span class='sb-val-ok'>{len(c5.techniques)}</span></div>"
+            "</div>"
         )
 
 
 # ---------------------------------------------------------------------------
-# Workspace Top Yellow Header & Search Bar
+# Full-Bleed Flat Andes Yellow Top Bar (No floating box, no 'JA' icon)
 # ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <div class="ml-header-bar" style="margin-bottom:0.95rem;">
-        <div class="ml-brand-group">
-            <div class="ml-logo-badge">JA</div>
-            <div>
-                <div class="ml-site-name">Josi Analyzer Malware Web</div>
-                <div class="ml-site-note">Triagem de indicadores, consenso multi-fonte, laboratório em RAM e exportação SOC</div>
-            </div>
-        </div>
-        <div class="ml-header-right">Por Josi</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    "<div class='andes-topbar'>"
+    "<div class='andes-topbar-left'>"
+    "<span class='andes-site-title'>Josi Analyzer Malware Web</span>"
+    "<span class='andes-site-desc'>Triagem de indicadores, consenso multi-fonte, laboratório em RAM e exportação SOC</span>"
+    "</div>"
+    "<div class='andes-topbar-right'>Por Josi</div>"
+    "</div>"
 )
 
 in_col, btn_run_col, btn_demo_col = st.columns([4.6, 1.4, 2.35])
@@ -386,7 +350,7 @@ with btn_demo_col:
         args=(PHEXIA_SHA256,),
     )
 
-# Dedicated live slot for the yellow Mercado Livre delivery truck animation
+# Live delivery truck slot rendered via .html()
 delivery_slot = st.empty()
 
 pending_ioc = st.session_state.pop("pending_run_ioc", None)
@@ -402,7 +366,7 @@ elif run_clicked:
 
 
 # ---------------------------------------------------------------------------
-# Empty State (Clean Asymmetric Workflow Table — Zero AI Card Grids)
+# Empty State
 # ---------------------------------------------------------------------------
 result = st.session_state.get("pipeline_result")
 
@@ -411,43 +375,25 @@ if result is None:
         "Cole qualquer **SHA-256, MD5, domínio ou URL** na barra de busca acima ou clique em "
         "**Investigar Phexia (macOS)** para despachar a análise."
     )
-    st.markdown(
-        """
-        <div class="ml-workflow-list" style="margin-top:0.8rem;">
-            <div class="ml-workflow-row">
-                <div class="ml-wf-name">1. Triagem e Defang</div>
-                <div class="ml-wf-desc">Classifica SHA-256, MD5, SHA-1, domínio, URL e IPv4 por Regex com defang seguro e cálculo de entropia.</div>
-            </div>
-            <div class="ml-workflow-row">
-                <div class="ml-wf-name">2. Consenso (≥ 3 fontes)</div>
-                <div class="ml-wf-desc">Consulta VirusTotal, ThreatFox, URLhaus, OTX, urlscan.io, CIRCL NSRL e Team Cymru em paralelo.</div>
-            </div>
-            <div class="ml-workflow-row">
-                <div class="ml-wf-name">3. Campanhas e RSS</div>
-                <div class="ml-wf-desc">Correlaciona tags da comunidade com BleepingComputer, The Hacker News, ESET e Censys ao vivo.</div>
-            </div>
-            <div class="ml-workflow-row">
-                <div class="ml-wf-name">4. Lab Hex / ASCII</div>
-                <div class="ml-wf-desc">Inspeciona amostras do MalwareBazaar ou arquivos locais .zip (senha infected) 100% em memória RAM.</div>
-            </div>
-            <div class="ml-workflow-row">
-                <div class="ml-wf-name">5. MITRE e SOC</div>
-                <div class="ml-wf-desc">Mapeia técnicas ATT&amp;CK e D3FEND e gera downloads em YARA (.yar), Splunk SPL (.spl) e JSON.</div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        "<div class='ml-workflow-list' style='margin-top:0.75rem;'>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>1. Triagem e Defang</div><div class='ml-wf-desc'>Classifica SHA-256, MD5, SHA-1, domínio, URL e IPv4 por Regex com defang seguro e cálculo de entropia.</div></div>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>2. Consenso (≥ 3 fontes)</div><div class='ml-wf-desc'>Consulta VirusTotal, ThreatFox, URLhaus, OTX, urlscan.io, CIRCL NSRL e Team Cymru em paralelo.</div></div>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>3. Campanhas e RSS</div><div class='ml-wf-desc'>Correlaciona tags da comunidade com BleepingComputer, The Hacker News, ESET e Censys ao vivo.</div></div>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>4. Lab Hex / ASCII</div><div class='ml-wf-desc'>Inspeciona amostras do MalwareBazaar ou arquivos locais .zip (senha infected) 100% em memória RAM.</div></div>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>5. MITRE e SOC</div><div class='ml-wf-desc'>Mapeia técnicas ATT&amp;CK e D3FEND e gera downloads em YARA (.yar), Splunk SPL (.spl) e JSON.</div></div>"
+        "</div>"
     )
     st.stop()
 
 if not result.get("valid"):
     bad_ioc: IOCProfile = result["ioc"]
-    st.error(f"**Triagem de IOC — Entrada inválida:** {bad_ioc.validation_message}")
+    st.error(f"Triagem de IOC — Entrada inválida: {bad_ioc.validation_message}")
     st.stop()
 
 
 # ---------------------------------------------------------------------------
-# Arrival Confirmation Strip + Unified Summary Strip (No 5-Card Repetition)
+# Compact (~56px) Delivery Arrival Strip + Flat Horizontal Metadata Strip
 # ---------------------------------------------------------------------------
 ioc: IOCProfile = result["ioc"]
 consensus: ConsensusResult = result["consensus"]
@@ -456,51 +402,26 @@ lab: ArtifactLabResult = result["lab"]
 soc: SOCArtifactsResult = result["soc"]
 elapsed_sec: float = float(result.get("elapsed_seconds") or 0.8)
 
-st.markdown(
-    build_delivery_complete_html(elapsed_sec, ioc.defanged, consensus.status),
-    unsafe_allow_html=True,
+st.html(
+    build_delivery_complete_html(
+        elapsed_sec,
+        ioc.defanged,
+        consensus.status,
+        badge_level=consensus.badge_level,
+    )
 )
 
-consensus_badge_cls = {
-    "success": "badge-success",
-    "warning": "badge-warning",
-    "info": "badge-info",
-    "neutral": "badge-neutral",
-}.get(consensus.badge_level, "badge-neutral")
+camp_short = campaign.primary_campaign if len(campaign.primary_campaign) <= 32 else campaign.primary_campaign[:29] + "..."
+consensus_short = f"{consensus.confirmed_sources}/{consensus.total_sources_checked} fontes"
 
-camp_short = campaign.primary_campaign if len(campaign.primary_campaign) <= 30 else campaign.primary_campaign[:27] + "..."
-
-st.markdown(
-    f"""
-    <div class="ml-summary-strip ml-results-reveal">
-        <div class="ml-summary-cell">
-            <div class="ml-sum-lbl">Indicador</div>
-            <div class="ml-sum-val">{html.escape(ioc.ioc_type)}</div>
-            <span class="badge badge-info">{html.escape(ioc.tlp)}</span>
-        </div>
-        <div class="ml-summary-cell">
-            <div class="ml-sum-lbl">Consenso (≥ {consensus.threshold})</div>
-            <div class="ml-sum-val">{consensus.confirmed_sources} de {consensus.total_sources_checked} fontes</div>
-            <span class="badge {consensus_badge_cls}">{html.escape(consensus.status)}</span>
-        </div>
-        <div class="ml-summary-cell">
-            <div class="ml-sum-lbl">Campanha</div>
-            <div class="ml-sum-val" style="font-size:0.92rem;">{html.escape(camp_short)}</div>
-            {_mode_badge_html(campaign.data_mode)}
-        </div>
-        <div class="ml-summary-cell">
-            <div class="ml-sum-lbl">Lab em memória</div>
-            <div class="ml-sum-val">{len(lab.suspicious_strings)} strings</div>
-            <span class="badge badge-success">Somente RAM</span>
-        </div>
-        <div class="ml-summary-cell">
-            <div class="ml-sum-lbl">MITRE ATT&amp;CK</div>
-            <div class="ml-sum-val">{len(soc.techniques)} técnicas</div>
-            <span class="badge badge-neutral">YARA, SPL e JSON</span>
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    "<div class='meta-strip'>"
+    f"<div class='meta-cell'><div class='meta-key'>Indicador</div><div class='meta-val'>{html.escape(ioc.ioc_type)} · {html.escape(ioc.tlp)}</div></div>"
+    f"<div class='meta-cell'><div class='meta-key'>Consenso (≥ {consensus.threshold})</div><div class='meta-val'>{status_dot_html(consensus_short, consensus.badge_level)}</div></div>"
+    f"<div class='meta-cell'><div class='meta-key'>Campanha</div><div class='meta-val'>{html.escape(camp_short)}</div></div>"
+    f"<div class='meta-cell'><div class='meta-key'>Lab em RAM</div><div class='meta-val'>{len(lab.suspicious_strings)} strings suspeitas</div></div>"
+    f"<div class='meta-cell'><div class='meta-key'>MITRE ATT&amp;CK</div><div class='meta-val'>{len(soc.techniques)} técnicas · YARA/SPL/JSON</div></div>"
+    "</div>"
 )
 
 # ---------------------------------------------------------------------------
@@ -518,21 +439,19 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
 
 
 # ===========================================================================
-# TAB 1 — Triagem e Defang
+# TAB 1 — Triagem e Defang (Zero redundant pills underneath title!)
 # ===========================================================================
 with tab1:
-    st.markdown("<div class='ml-tab-heading'>Triagem, Normalização e Defang Seguro</div>", unsafe_allow_html=True)
-    st.markdown(
-        f"<span class='badge badge-success'>{html.escape(ioc.ioc_type)}</span>"
-        f"<span class='badge badge-info'>{html.escape(ioc.tlp)}</span>"
-        f"<span class='badge badge-neutral'>{html.escape(ioc.ingested_at_utc)}</span>",
-        unsafe_allow_html=True,
+    st.html(
+        "<div class='ml-tab-heading'>Triagem, Normalização e Defang Seguro</div>"
+        f"<div class='ml-tab-meta'><span>{html.escape(ioc.ioc_type)}</span><span>·</span>"
+        f"<span>{html.escape(ioc.tlp)}</span><span>·</span><span>{html.escape(ioc.ingested_at_utc)}</span></div>"
     )
 
     col_a, col_b = st.columns([3, 2], gap="large")
     with col_a:
         st.markdown("**Versão Defanged (segura para relatórios e chamados)**")
-        st.markdown(f"<div class='defang-box'>{html.escape(ioc.defanged)}</div>", unsafe_allow_html=True)
+        st.html(f"<div class='defang-box'>{html.escape(ioc.defanged)}</div>")
         st.caption("Neutralizada contra cliques acidentais (ex.: `kys[.]li`, `hxxps://...`).")
 
         st.markdown("**Ficha normalizada do indicador**")
@@ -554,9 +473,9 @@ with tab1:
             f"<span>{html.escape(label)}</span>{SVG_LINK_EXT}</a>"
             for label, link in ioc.pivot_links.items()
         )
-        st.markdown(f"<div class='ml-pivot-grid'>{pivot_links_html}</div>", unsafe_allow_html=True)
+        st.html(f"<div class='ml-pivot-grid'>{pivot_links_html}</div>")
 
-        st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
+        st.html("<div style='height:0.8rem;'></div>")
         st.markdown("**Copiar IOC Defanged**")
         st.code(ioc.defanged, language="text")
 
@@ -565,37 +484,29 @@ with tab1:
 # TAB 2 — Consenso Multi-Fonte (Regra >= 3)
 # ===========================================================================
 with tab2:
-    st.markdown("<div class='ml-tab-heading'>Validação por Consenso da Comunidade (Regra ≥ 3 Fontes)</div>", unsafe_allow_html=True)
-
-    banner_cls = "soc-card-highlight" if consensus.badge_level == "success" else "soc-card-warn"
-    st.markdown(
-        f"<div class='{banner_cls}'>"
-        f"<div style='display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;'>"
-        f"<div>"
-        f"<span class='badge {consensus_badge_cls}' style='font-size:0.82rem;'>{html.escape(consensus.status)}</span>"
-        f"{_mode_badge_html(consensus.overall_data_mode)}"
-        f"</div>"
-        f"<div style='color:var(--ml-navy);font-weight:700;font-size:0.88rem;font-variant-numeric:tabular-nums;'>"
-        f"Fontes independentes: {consensus.confirmed_sources} de {consensus.total_sources_checked} "
-        f"&nbsp;|&nbsp; Relatos somados: {consensus.total_community_reports}"
-        f"</div></div>"
-        f"<div style='color:var(--ink-primary);font-size:0.86rem;margin-top:0.55rem;'>"
-        f"Quando <b>{consensus.threshold} ou mais</b> fontes independentes reportam o mesmo indicador, "
-        f"o status passa automaticamente para <b>VALIDADO (Alta Confiança)</b>."
-        f"</div></div>",
-        unsafe_allow_html=True,
+    st.html(
+        "<div class='ml-tab-heading'>Validação por Consenso da Comunidade (Regra ≥ 3 Fontes)</div>"
+        f"<div class='ml-tab-meta'>{status_dot_html(consensus.status, consensus.badge_level)}"
+        f"<span>·</span><span>{html.escape(consensus.overall_data_mode)}</span>"
+        f"<span>·</span><span>{consensus.confirmed_sources} de {consensus.total_sources_checked} fontes independentes ({consensus.total_community_reports} relatos)</span></div>"
     )
 
     progress_val = min(1.0, consensus.confirmed_sources / max(1, consensus.total_sources_checked))
     st.progress(
         progress_val,
-        text=f"Consenso: {consensus.confirmed_sources} de {consensus.total_sources_checked} fontes independentes (limiar mínimo: {consensus.threshold})",
+        text=f"Regra de consenso: {consensus.confirmed_sources} de {consensus.total_sources_checked} fontes independentes (mínimo: {consensus.threshold} para Validado)",
     )
 
     if consensus.aggregated_tags:
-        tags_html = "".join(f"<span class='tag-pill'>{html.escape(t)}</span>" for t in consensus.aggregated_tags[:18])
-        st.markdown(f"**Tags da comunidade**<br>{tags_html}", unsafe_allow_html=True)
-        st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
+        tags_text = "".join(
+            f"<span class='tag-inline-item'>#{html.escape(t)}</span>"
+            for t in consensus.aggregated_tags[:18]
+        )
+        st.html(
+            "<div class='tag-inline-list' style='margin:0.5rem 0 0.85rem 0;'>"
+            f"<strong style='color:var(--ink-primary);margin-right:0.5rem;'>Tags da comunidade:</strong>{tags_text}"
+            "</div>"
+        )
 
     for row_start in range(0, len(consensus.sources), 2):
         cols = st.columns(2, gap="medium")
@@ -605,33 +516,34 @@ with tab2:
             src = consensus.sources[row_start + idx]
             with col:
                 if src.is_benign_baseline:
-                    verdict_badge = "<span class='badge badge-info'>Baseline / Enriquecimento</span>"
+                    verdict_html = status_dot_html("Baseline", "info")
                 elif src.reported:
-                    verdict_badge = "<span class='badge badge-danger'>Reportado</span>"
+                    verdict_html = status_dot_html("Reportado", "danger")
                 else:
-                    verdict_badge = "<span class='badge badge-neutral'>Sem relato</span>"
+                    verdict_html = status_dot_html("Sem relato", "neutral")
+
                 ref_link = (
                     f"<a href='{html.escape(src.reference_url)}' target='_blank' "
                     f"style='color:var(--ml-blue);font-weight:600;text-decoration:none;'>Abrir fonte{SVG_LINK_EXT}</a>"
                     if src.reference_url
                     else ""
                 )
-                st.markdown(
-                    f"<div class='soc-card'>"
-                    f"<div style='display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;'>"
-                    f"<span style='font-weight:700;font-size:0.96rem;color:var(--ml-navy);'>{html.escape(src.source)}</span>"
-                    f"<div>{verdict_badge}{_mode_badge_html(src.data_mode)}</div>"
-                    f"</div>"
-                    f"<div style='font-size:0.82rem;color:var(--ink-muted);margin:0.45rem 0;'>"
-                    f"Família: <b>{html.escape(src.malware_family)}</b> &nbsp;|&nbsp; "
-                    f"Confiança: <b>{html.escape(src.confidence_label)}</b> &nbsp;|&nbsp; "
+                st.html(
+                    "<div class='soc-card'>"
+                    "<div style='display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;'>"
+                    f"<span style='font-weight:700;font-size:0.95rem;color:var(--ml-navy);'>{html.escape(src.source)}</span>"
+                    f"<div>{verdict_html} <span style='font-size:0.78rem;color:var(--ink-muted);margin-left:0.45rem;'>{html.escape(src.data_mode)}</span></div>"
+                    "</div>"
+                    "<div style='font-size:0.81rem;color:var(--ink-muted);margin:0.42rem 0;'>"
+                    f"Família: <strong style='color:var(--ink-primary);'>{html.escape(src.malware_family)}</strong> · "
+                    f"Confiança: <strong style='color:var(--ink-primary);'>{html.escape(src.confidence_label)}</strong> · "
                     f"1ª obs.: {html.escape(src.first_seen)}"
-                    f"</div>"
-                    f"<div class='ml-prose-body' style='margin-bottom:0.5rem;'>{html.escape(src.summary)}</div>"
-                    f"<div style='display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;color:var(--ink-muted);'>"
+                    "</div>"
+                    f"<div class='ml-prose-body' style='margin-bottom:0.45rem;'>{html.escape(src.summary)}</div>"
+                    "<div style='display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;color:var(--ink-muted);'>"
                     f"<span>{html.escape(src.note)}</span>{ref_link}"
-                    f"</div></div>",
-                    unsafe_allow_html=True,
+                    "</div>"
+                    "</div>"
                 )
 
 
@@ -639,13 +551,15 @@ with tab2:
 # TAB 3 — Campanhas e Feeds RSS Públicos
 # ===========================================================================
 with tab3:
-    st.markdown("<div class='ml-tab-heading'>Correlação de Campanha (Feeds RSS Públicos + Comunidade)</div>", unsafe_allow_html=True)
-    st.markdown(
-        f"{_mode_badge_html(campaign.data_mode)}"
-        f"<span class='badge badge-neutral'>Feeds RSS online: {campaign.feeds_online}/{campaign.feeds_total}</span>"
-        f"<span class='badge {'badge-success' if campaign.correlated else 'badge-neutral'}'>"
-        f"{'Campanha confirmada' if campaign.correlated else 'Sem vínculo confirmado'}</span>",
-        unsafe_allow_html=True,
+    camp_dot = status_dot_html(
+        "Campanha confirmada" if campaign.correlated else "Sem vínculo confirmado",
+        "success" if campaign.correlated else "neutral",
+    )
+    st.html(
+        "<div class='ml-tab-heading'>Correlação de Campanha (Feeds RSS Públicos + Comunidade)</div>"
+        f"<div class='ml-tab-meta'>{camp_dot}<span>·</span>"
+        f"<span>{html.escape(campaign.data_mode)}</span><span>·</span>"
+        f"<span>Feeds RSS online: {campaign.feeds_online}/{campaign.feeds_total}</span></div>"
     )
 
     feed_rows_status = [
@@ -657,19 +571,17 @@ with tab3:
     if campaign.campaigns:
         st.markdown("**Campanhas correlacionadas**")
         for camp in campaign.campaigns:
-            kws_html = "".join(f"<span class='tag-pill'>{html.escape(k)}</span>" for k in camp.matched_keywords[:12])
-            st.markdown(
-                f"<div class='soc-card-highlight'>"
-                f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;'>"
-                f"<span style='font-size:1.05rem;font-weight:700;color:var(--ml-navy);'>{html.escape(camp.campaign_name)}</span>"
-                f"<div><span class='badge badge-danger'>Severidade: {html.escape(camp.severity)}</span>"
-                f"<span class='badge badge-neutral'>{html.escape(camp.confidence)}</span>"
-                f"{_mode_badge_html(camp.source_type)}</div></div>"
-                f"<div style='font-size:0.84rem;color:var(--ink-secondary);margin:0.4rem 0;'><b>Ecossistema / Ator:</b> {html.escape(camp.threat_actor_ecosystem)}</div>"
+            kws_text = ", ".join(camp.matched_keywords[:12])
+            st.html(
+                "<div class='soc-summary-box'>"
+                "<div style='display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0.5rem;'>"
+                f"<span style='font-size:1.02rem;font-weight:700;color:var(--ml-navy);'>{html.escape(camp.campaign_name)}</span>"
+                f"<span style='font-size:0.81rem;color:var(--ink-secondary);'>Severidade: <strong>{html.escape(camp.severity)}</strong> · {html.escape(camp.confidence)} · {html.escape(camp.source_type)}</span>"
+                "</div>"
+                f"<div style='font-size:0.83rem;color:var(--ink-muted);margin:0.35rem 0;'>Ecossistema / Ator: {html.escape(camp.threat_actor_ecosystem)}</div>"
                 f"<div class='ml-prose-body' style='margin:0.45rem 0;'>{html.escape(camp.summary)}</div>"
-                f"<div style='margin-top:0.45rem;'><span style='font-size:0.78rem;color:var(--ink-secondary);'>Termos e tags cruzados:</span><br>{kws_html}</div>"
-                f"</div>",
-                unsafe_allow_html=True,
+                f"<div style='font-size:0.80rem;color:var(--ink-muted);margin-top:0.45rem;'>Termos cruzados: <span style='color:var(--ink-primary);'>{html.escape(kws_text)}</span></div>"
+                "</div>"
             )
             with st.expander(f"Referências oficiais — {camp.campaign_name}", expanded=True):
                 ref_rows = [
@@ -731,12 +643,12 @@ with tab3:
 # TAB 4 — Laboratório Seguro de Visualização (Hex / ASCII em RAM)
 # ===========================================================================
 with tab4:
-    st.markdown("<div class='ml-tab-heading'>Laboratório Seguro de Visualização (MalwareBazaar + Hex / ASCII)</div>", unsafe_allow_html=True)
-    st.markdown(
-        f"<div class='security-banner'>{SVG_SHIELD_LOCK}<span>{html.escape(lab.security_banner)}</span></div>",
-        unsafe_allow_html=True,
+    lab_level = "success" if lab.available else ("warning" if "METADADOS" in lab.data_mode else "neutral")
+    st.html(
+        "<div class='ml-tab-heading'>Laboratório Seguro de Visualização (MalwareBazaar + Hex / ASCII)</div>"
+        f"<div class='ml-tab-meta'>{status_dot_html(lab.data_mode, lab_level)}</div>"
+        f"<div class='security-line'>{SVG_SHIELD_LOCK}<span>{html.escape(lab.security_banner)}</span></div>"
     )
-    st.markdown(_mode_badge_html(lab.data_mode), unsafe_allow_html=True)
 
     if lab.available and lab.buffer_size > 0:
         if lab.note:
@@ -747,33 +659,30 @@ with tab4:
         m3.metric("Strings ASCII Extraídas", f"{lab.all_ascii_strings_count}")
         m4.metric("Strings Suspeitas", f"{len(lab.suspicious_strings)}")
 
-        st.markdown(
-            f"<div class='soc-card' style='padding:0.65rem 1rem;font-size:0.85rem;'>"
-            f"<b>Formato (Magic Bytes):</b> <span style='color:var(--ml-navy);font-family:IBM Plex Mono,monospace;font-weight:600;'>{html.escape(lab.binary_magic)}</span>"
-            + (
-                f" &nbsp;|&nbsp; <b>Assinatura:</b> {html.escape(str(lab.metadata.get('code_signature')))}"
-                if lab.metadata.get("code_signature")
-                else ""
-            )
-            + (
-                f" &nbsp;|&nbsp; <a href='{html.escape(str(lab.metadata.get('reference_url')))}' target='_blank' "
-                f"style='color:var(--ml-blue);font-weight:600;text-decoration:none;'>MalwareBazaar{SVG_LINK_EXT}</a>"
-                if lab.metadata.get("reference_url")
-                else ""
-            )
-            + "</div>",
-            unsafe_allow_html=True,
+        sig_part = (
+            f" · <strong>Assinatura:</strong> {html.escape(str(lab.metadata.get('code_signature')))}"
+            if lab.metadata.get("code_signature")
+            else ""
+        )
+        ref_part = (
+            f" · <a href='{html.escape(str(lab.metadata.get('reference_url')))}' target='_blank' "
+            f"style='color:var(--ml-blue);font-weight:600;text-decoration:none;'>MalwareBazaar{SVG_LINK_EXT}</a>"
+            if lab.metadata.get("reference_url")
+            else ""
+        )
+        st.html(
+            "<div class='soc-card' style='padding:0.65rem 1rem;font-size:0.84rem;'>"
+            f"<strong>Formato (Magic Bytes):</strong> <span style='color:var(--ml-navy);font-family:JetBrains Mono,monospace;font-weight:600;'>{html.escape(lab.binary_magic)}</span>"
+            f"{sig_part}{ref_part}</div>"
         )
 
-        # Category color legend for the dark forensic Hex/ASCII panel
-        legend_items = []
-        for cat, colors in CATEGORY_COLORS.items():
-            legend_items.append(
-                f"<span style='display:inline-block;background:var(--term-bg);color:{colors['text']};"
-                f"border:1px solid {colors['border']};border-radius:4px;padding:0.16rem 0.56rem;"
-                f"font-size:0.75rem;margin:0 0.35rem 0.4rem 0;'>{html.escape(cat)}</span>"
-            )
-        st.markdown("".join(legend_items), unsafe_allow_html=True)
+        legend_html = "".join(
+            f"<span style='display:inline-block;background:var(--term-bg);color:{colors['text']};"
+            f"border:1px solid {colors['border']};border-radius:4px;padding:0.14rem 0.52rem;"
+            f"font-size:0.74rem;margin:0 0.35rem 0.4rem 0;'>{html.escape(cat)}</span>"
+            for cat, colors in CATEGORY_COLORS.items()
+        )
+        st.html(f"<div>{legend_html}</div>")
 
         ctrl1, ctrl2, ctrl3 = st.columns([3.2, 2.2, 1.4])
         with ctrl1:
@@ -814,9 +723,9 @@ with tab4:
             start_offset=chosen_off,
             num_bytes=window_bytes,
         )
-        st.markdown(hex_html, unsafe_allow_html=True)
+        st.html(hex_html)
 
-        st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
+        st.html("<div style='height:0.8rem;'></div>")
         st.markdown("**Strings suspeitas extraídas (defanged)**")
         if lab.suspicious_strings:
             all_cats = sorted({h.category for h in lab.suspicious_strings})
@@ -844,11 +753,10 @@ with tab4:
             m3.metric("Tamanho", f"{int(lab.metadata.get('file_size') or 0):,} bytes")
             m4.metric("Tipo", str(lab.metadata.get("file_type", "N/D")))
             if lab.metadata.get("reference_url"):
-                st.markdown(
+                st.html(
                     f"<a class='ml-pivot-link' style='display:inline-flex;margin-bottom:0.65rem;' "
                     f"href='{html.escape(str(lab.metadata['reference_url']))}' target='_blank'>"
-                    f"<span>Abrir amostra no MalwareBazaar (baixar .zip)</span>{SVG_LINK_EXT}</a>",
-                    unsafe_allow_html=True,
+                    f"<span>Abrir amostra no MalwareBazaar (baixar .zip)</span>{SVG_LINK_EXT}</a>"
                 )
             with st.expander("Metadados obtidos ao vivo no MalwareBazaar", expanded=True):
                 st.json(lab.metadata)
@@ -888,7 +796,7 @@ with tab4:
 # TAB 5 — MITRE ATT&CK e Insumos para o SOC
 # ===========================================================================
 with tab5:
-    st.markdown("<div class='ml-tab-heading'>Mapeamento MITRE ATT&amp;CK e Insumos para o SOC</div>", unsafe_allow_html=True)
+    st.html("<div class='ml-tab-heading'>Mapeamento MITRE ATT&amp;CK e Insumos para o SOC</div>")
 
     if soc.techniques:
         st.markdown("**Táticas e técnicas mapeadas automaticamente**")
