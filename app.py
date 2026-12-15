@@ -768,6 +768,21 @@ with tab4:
             st.json(lab.metadata)
     else:
         st.warning(lab.note or "Nenhum artefato binário carregado para visualização Hex/ASCII.")
+        if lab.metadata and lab.metadata.get("sha256_hash"):
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Arquivo", str(lab.metadata.get("file_name", "N/D")))
+            m2.metric("Assinatura", str(lab.metadata.get("signature", "N/D")))
+            m3.metric("Tamanho", f"{int(lab.metadata.get('file_size') or 0):,} bytes")
+            m4.metric("Tipo", str(lab.metadata.get("file_type", "N/D")))
+            if lab.metadata.get("reference_url"):
+                st.markdown(
+                    f"<a class='ml-pivot-link' style='display:inline-block;margin-bottom:0.6rem;' "
+                    f"href='{html.escape(str(lab.metadata['reference_url']))}' target='_blank'>"
+                    f"Abrir amostra no MalwareBazaar (baixar .zip) ↗</a>",
+                    unsafe_allow_html=True,
+                )
+            with st.expander("Metadados obtidos ao vivo no MalwareBazaar", expanded=True):
+                st.json(lab.metadata)
 
     st.markdown("---")
     with st.expander("Analisar arquivo local ou .zip (senha infected) em memória RAM", expanded=not lab.available):

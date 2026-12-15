@@ -13,6 +13,8 @@ import hashlib
 import html
 import io
 import re
+import threading
+import time
 import zipfile
 from dataclasses import asdict, dataclass, field
 
@@ -28,10 +30,16 @@ from core.demo_data import (
     is_phexia_indicator,
 )
 
-USER_AGENT = "CTI-Mini-TIP/1.0 (Safe-InMemory-HexLab)"
+USER_AGENT = "Josi-Analyzer-Malware-Web/2.0 (Safe-InMemory-HexLab)"
 MALWAREBAZAAR_API = "https://mb-api.abuse.ch/api/v1/"
 MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024  # 8 MB hard cap in memory
 ZIP_PASSWORD = b"infected"
+
+# In-memory cache (RAM only, max 10 entries, 30 min TTL) to prevent HTTP 429 on repeated lookups
+_MB_CACHE: dict[str, tuple[float, dict, bytes]] = {}
+_MB_CACHE_LOCK = threading.Lock()
+_MB_CACHE_TTL = 1800.0
+_MB_CACHE_MAX = 10
 
 CATEGORY_COLORS: dict[str, dict[str, str]] = {
     "Dead Drop / URL": {"bg": "rgba(255, 75, 110, 0.28)", "border": "#FF4B6E", "text": "#FF8FA3"},
@@ -229,7 +237,14 @@ def _fetch_malwarebazaar_live(
     hash_value: str,
     secrets: AppSecrets,
 ) -> tuple[dict | None, bytes | None, str]:
-    """Query MalwareBazaar get_info and get_file strictly in RAM."""
+    """Query MalwareBazaar get_info and get_file strictly in RAM with in-memory cache."""
+    cache_key = hash_value.lower()
+    now = time.time()
+    with _MB_CACHE_LOCK:
+        cached = _MB_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < _MB_CACHE_TTL:
+            return cached[1], cached[2], "Amostra servida do cache em memória RAM (zero disco)."
+
     headers = {"User-Agent": USER_AGENT}
     if secrets.has_abusech:
         headers["Auth-Key"] = secrets.abusech_auth_key
@@ -265,21 +280,44 @@ def _fetch_malwarebazaar_live(
             "reference_url": f"https://bazaar.abuse.ch/sample/{sha256}/",
         }
 
-        # Download encrypted ZIP strictly into RAM
-        dl_resp = requests.post(
-            MALWAREBAZAAR_API,
-            data={"query": "get_file", "sha256_hash": sha256},
-            headers=headers,
-            timeout=max(secrets.http_timeout, 18.0),
-        )
-        if dl_resp.status_code != 200:
-            return metadata, None, f"Metadados obtidos, mas download retornou HTTP {dl_resp.status_code}."
+        # Download encrypted ZIP strictly into RAM (1 quick retry on transient HTTP 429)
+        dl_resp = None
+        for attempt in range(2):
+            dl_resp = requests.post(
+                MALWAREBAZAAR_API,
+                data={"query": "get_file", "sha256_hash": sha256},
+                headers=headers,
+                timeout=max(secrets.http_timeout, 18.0),
+            )
+            if dl_resp.status_code != 429:
+                break
+            if attempt == 0:
+                time.sleep(1.5)
+
+        if dl_resp is None or dl_resp.status_code != 200:
+            code = dl_resp.status_code if dl_resp is not None else "N/A"
+            if code == 429:
+                return (
+                    metadata,
+                    None,
+                    "Metadados obtidos ao vivo no MalwareBazaar, mas o download automático do .zip atingiu "
+                    "limite temporário da API (HTTP 429 — comum em IPs compartilhados de nuvem). "
+                    "Aguarde alguns segundos ou baixe o .zip pelo link do MalwareBazaar e envie no uploader seguro em RAM abaixo.",
+                )
+            return metadata, None, f"Metadados obtidos, mas download retornou HTTP {code}."
 
         # Check if response is actually a ZIP (PK\x03\x04) rather than JSON error
         if not dl_resp.content.startswith(b"PK"):
             return metadata, None, "MalwareBazaar não retornou arquivo ZIP (verifique Auth-Key)."
 
         _, sample_bytes = unzip_in_memory_readonly(dl_resp.content, password=ZIP_PASSWORD)
+        with _MB_CACHE_LOCK:
+            if len(_MB_CACHE) >= _MB_CACHE_MAX:
+                oldest_key = min(_MB_CACHE, key=lambda k: _MB_CACHE[k][0])
+                _MB_CACHE.pop(oldest_key, None)
+            _MB_CACHE[cache_key] = (time.time(), metadata, sample_bytes)
+            _MB_CACHE[sha256.lower()] = (time.time(), metadata, sample_bytes)
+
         return metadata, sample_bytes, "Amostra baixada e aberta exclusivamente em memória (RAM)."
     except Exception as exc:
         return None, None, f"Falha na consulta ao MalwareBazaar: {exc}"
@@ -405,11 +443,32 @@ def inspect_artifact_in_memory(
                 note=live_msg,
             )
 
-        # Keep non-Phexia live metadata even if get_file failed (e.g., Auth-Key issue)
+        # For Phexia showcase, if live get_file hit HTTP 429, keep live metadata + safe synthetic buffer
+        if meta is not None and sample_bytes is None and is_phexia:
+            demo_bytes = build_phexia_demo_buffer()
+            hits, total_ascii = extract_suspicious_strings(demo_bytes)
+            merged_meta = {**get_phexia_malwarebazaar_metadata(), **meta}
+            return ArtifactLabResult(
+                available=True,
+                data_mode="HÍBRIDO (METADADOS AO VIVO + BUFFER SEGURO EM RAM)",
+                security_banner=security_banner,
+                metadata=merged_meta,
+                binary_magic=detect_binary_magic(demo_bytes),
+                buffer_size=len(demo_bytes),
+                raw_bytes=demo_bytes,
+                suspicious_strings=hits,
+                all_ascii_strings_count=total_ascii,
+                note=(
+                    f"{live_msg} Para garantir continuidade na análise Phexia, o visualizador Hex/ASCII "
+                    "foi carregado com o buffer estático sintético seguro em memória."
+                ),
+            )
+
+        # Keep non-Phexia live metadata even if get_file failed (e.g., HTTP 429 rate limit)
         if meta is not None and sample_bytes is None:
             return ArtifactLabResult(
                 available=False,
-                data_mode="AO VIVO (APENAS METADADOS MALWAREBAZAAR)",
+                data_mode="AO VIVO (METADADOS MALWAREBAZAAR)",
                 security_banner=security_banner,
                 metadata=meta,
                 binary_magic=str(meta.get("file_type_mime") or meta.get("file_type") or "N/D"),
