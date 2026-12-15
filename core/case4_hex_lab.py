@@ -1,0 +1,464 @@
+"""Case 4 — Safe In-Memory Artifact Visualization Lab (MalwareBazaar + Hex/ASCII).
+
+CRITICAL SECURITY INVARIANTS:
+1. Sample archives (.zip with password "infected") are downloaded STRICTLY into RAM (io.BytesIO).
+2. Decompression happens STRICTLY in memory using pyzipper/zipfile — NEVER written to disk.
+3. The binary payload is NEVER executed or passed to any shell/subprocess.
+4. Memory cap (MAX_DECOMPRESSED_BYTES) prevents zip-bomb / OOM exhaustion on cloud tiers.
+"""
+
+from __future__ import annotations
+
+import html
+import io
+import re
+import zipfile
+from dataclasses import asdict, dataclass, field
+
+import pyzipper
+import requests
+
+from core.case1_ioc import IOCProfile
+from core.config import AppSecrets
+from core.demo_data import (
+    PHEXIA_SHA256,
+    build_phexia_demo_buffer,
+    get_phexia_malwarebazaar_metadata,
+    is_phexia_indicator,
+)
+
+USER_AGENT = "CTI-Mini-TIP/1.0 (Safe-InMemory-HexLab)"
+MALWAREBAZAAR_API = "https://mb-api.abuse.ch/api/v1/"
+MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024  # 8 MB hard cap in memory
+ZIP_PASSWORD = b"infected"
+
+CATEGORY_COLORS: dict[str, dict[str, str]] = {
+    "Dead Drop / URL": {"bg": "rgba(255, 75, 110, 0.28)", "border": "#FF4B6E", "text": "#FF8FA3"},
+    "Domínio / Endpoint C2": {"bg": "rgba(255, 140, 66, 0.28)", "border": "#FF8C42", "text": "#FFB380"},
+    "Shell / AppleScript / Evasão": {"bg": "rgba(192, 132, 252, 0.28)", "border": "#C084FC", "text": "#E2B8FF"},
+    "Persistência / Caminho Crítico": {"bg": "rgba(250, 204, 21, 0.26)", "border": "#FACC15", "text": "#FDE047"},
+    "Assinatura / Cabeçalho Binário": {"bg": "rgba(56, 189, 248, 0.24)", "border": "#38BDF8", "text": "#7DD3FC"},
+}
+
+# Ordered regex rules for automatic suspicious string highlighting
+_SUSPICIOUS_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "Dead Drop / URL",
+        re.compile(
+            r"(?:https?://[^\s'\"<>]+|t\.me/[A-Za-z0-9_]+|steamcommunity\.com/id/[A-Za-z0-9_-]+|api\.telegram\.org[^\s'\"]*)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Domínio / Endpoint C2",
+        re.compile(
+            r"(?:kys\.li[^\s'\"]*|/api\.php\?[^\s'\"]*|/get\.php\?[^\s'\"]*|BuildTXD(?:=[A-Fa-f0-9]+)?|\b(?:[a-z0-9-]+\.)+(?:li|ru|su|top|xyz|tk|onion|cc)\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Shell / AppleScript / Evasão",
+        re.compile(
+            r"(?:killall\s+Terminal|curl\s+[^\x00]+?osascript|osascript\b[^\x00]*|launchctl\s+(?:load|bootstrap)\b[^\x00]*|xattr\s+-d\s+com\.apple\.quarantine[^\x00]*|security\s+find-generic-password|sh\s+-c\s+[^\x00]+|powershell(?:\.exe)?\s+[^\x00]+|chmod\s+\+x\s+[^\x00]+)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Persistência / Caminho Crítico",
+        re.compile(
+            r"(?:~?/Library/LaunchAgents/[^\s'\"]+|/Library/LaunchDaemons/[^\s'\"]+|/Users/[^\s'\"]+/Library/[^\s'\"]+|com\.test\.simple|gfskjsnghdjsvuxj|CurrentVersion\\Run)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "Assinatura / Cabeçalho Binário",
+        re.compile(
+            r"(?:[a-f0-9]{32}UBF-[a-f0-9]+|__TEXT|__cstring|__LINKEDIT)",
+            re.IGNORECASE,
+        ),
+    ),
+]
+
+_PRINTABLE_ASCII_RE = re.compile(rb"[\x20-\x7e]{5,}")
+
+
+@dataclass
+class SuspiciousStringHit:
+    category: str
+    value: str
+    defanged_value: str
+    offset: int
+    length: int
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class ArtifactLabResult:
+    available: bool
+    data_mode: str  # "AO VIVO (MALWAREBAZAAR EM MEMÓRIA)" | "DEMO (BUFFER SINTÉTICO SEGURO EM MEMÓRIA)" | "INDISPONÍVEL"
+    security_banner: str
+    metadata: dict
+    binary_magic: str
+    buffer_size: int
+    raw_bytes: bytes = field(repr=False)
+    suspicious_strings: list[SuspiciousStringHit] = field(default_factory=list)
+    all_ascii_strings_count: int = 0
+    note: str = ""
+
+    def to_summary_dict(self) -> dict:
+        """Return JSON-safe summary (never serializing raw binary bytes)."""
+        return {
+            "available": self.available,
+            "data_mode": self.data_mode,
+            "security_banner": self.security_banner,
+            "metadata": self.metadata,
+            "binary_magic": self.binary_magic,
+            "buffer_size": self.buffer_size,
+            "all_ascii_strings_count": self.all_ascii_strings_count,
+            "suspicious_strings": [s.to_dict() for s in self.suspicious_strings],
+            "note": self.note,
+        }
+
+
+def detect_binary_magic(data: bytes) -> str:
+    """Identify binary file format from header magic bytes (read-only)."""
+    if len(data) < 4:
+        return "Desconhecido / Buffer curto"
+    head4 = data[:4]
+    if head4 in {b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}:
+        return "Universal Fat Binary Mach-O (CA FE BA BE — macOS x86_64/arm64)"
+    if head4 in {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"}:
+        return "Mach-O 64-bit Executable (CF FA ED FE — macOS)"
+    if head4[:2] == b"MZ":
+        return "Windows PE / MZ Executable (4D 5A)"
+    if head4 == b"\x7fELF":
+        return "Linux ELF Executable (7F 45 4C 46)"
+    if head4 == b"PK\x03\x04":
+        return "ZIP / Archive Container (50 4B 03 04)"
+    if data[:2] == b"#!":
+        return "Script Executável (Shebang #!)"
+    return f"Dados binários / texto (Header: {head4.hex(' ').upper()})"
+
+
+def _defang_string_display(text: str) -> str:
+    """Defang URLs/domains in extracted string summaries so they are never clickable."""
+    safe = re.sub(r"(?i)https://", "hxxps://", text)
+    safe = re.sub(r"(?i)http://", "hxxp://", safe)
+    for dom in ("kys.li", "t.me", "steamcommunity.com", "api.telegram.org"):
+        safe = re.sub(re.escape(dom), dom.replace(".", "[.]"), safe, flags=re.IGNORECASE)
+    return safe
+
+
+def extract_suspicious_strings(data: bytes) -> tuple[list[SuspiciousStringHit], int]:
+    """Scan an in-memory byte buffer for printable ASCII strings and highlight suspicious patterns."""
+    hits: list[SuspiciousStringHit] = []
+    seen_spans: set[tuple[int, int]] = set()
+    total_ascii = 0
+
+    for match in _PRINTABLE_ASCII_RE.finditer(data):
+        total_ascii += 1
+        raw_str = match.group(0).decode("ascii", errors="ignore")
+        base_offset = match.start()
+
+        for category, pattern in _SUSPICIOUS_PATTERNS:
+            for sub in pattern.finditer(raw_str):
+                val = sub.group(0).strip()
+                if len(val) < 4:
+                    continue
+                abs_off = base_offset + sub.start()
+                abs_len = len(val)
+                span_key = (abs_off, abs_len)
+                if span_key in seen_spans:
+                    continue
+                seen_spans.add(span_key)
+                hits.append(
+                    SuspiciousStringHit(
+                        category=category,
+                        value=val,
+                        defanged_value=_defang_string_display(val),
+                        offset=abs_off,
+                        length=abs_len,
+                    )
+                )
+
+    hits.sort(key=lambda h: h.offset)
+    return hits, total_ascii
+
+
+def unzip_in_memory_readonly(zip_bytes: bytes, password: bytes = ZIP_PASSWORD) -> tuple[str, bytes]:
+    """Safely decrypt and read the first file inside a MalwareBazaar ZIP strictly in memory.
+
+    NEVER writes to disk. Enforces MAX_DECOMPRESSED_BYTES cap.
+    """
+    stream = io.BytesIO(zip_bytes)
+
+    # First try pyzipper (supports AES-256 encrypted ZIPs used by MalwareBazaar)
+    try:
+        with pyzipper.AESZipFile(stream, "r") as zf:
+            names = [n for n in zf.namelist() if not n.endswith("/")]
+            if not names:
+                raise ValueError("Arquivo ZIP vazio.")
+            member = names[0]
+            info = zf.getinfo(member)
+            if info.file_size > MAX_DECOMPRESSED_BYTES:
+                raise ValueError(
+                    f"Artefato excede limite seguro em memória ({info.file_size} > {MAX_DECOMPRESSED_BYTES} bytes)."
+                )
+            with zf.open(member, mode="r", pwd=password) as fh:
+                payload = fh.read(MAX_DECOMPRESSED_BYTES + 1)
+                if len(payload) > MAX_DECOMPRESSED_BYTES:
+                    payload = payload[:MAX_DECOMPRESSED_BYTES]
+            return member, payload
+    except Exception:
+        # Fallback to stdlib zipfile for standard ZipCrypto archives
+        stream.seek(0)
+        with zipfile.ZipFile(stream, "r") as zf:
+            names = [n for n in zf.namelist() if not n.endswith("/")]
+            if not names:
+                raise ValueError("Arquivo ZIP vazio.")
+            member = names[0]
+            with zf.open(member, mode="r", pwd=password) as fh:
+                payload = fh.read(MAX_DECOMPRESSED_BYTES)
+            return member, payload
+
+
+def _fetch_malwarebazaar_live(
+    hash_value: str,
+    secrets: AppSecrets,
+) -> tuple[dict | None, bytes | None, str]:
+    """Query MalwareBazaar get_info and get_file strictly in RAM."""
+    headers = {"User-Agent": USER_AGENT}
+    if secrets.has_abusech:
+        headers["Auth-Key"] = secrets.abusech_auth_key
+
+    try:
+        info_resp = requests.post(
+            MALWAREBAZAAR_API,
+            data={"query": "get_info", "hash": hash_value},
+            headers=headers,
+            timeout=secrets.http_timeout,
+        )
+        if info_resp.status_code != 200:
+            return None, None, f"MalwareBazaar retornou HTTP {info_resp.status_code}."
+        info_json = info_resp.json()
+        if info_json.get("query_status") != "ok" or not info_json.get("data"):
+            return None, None, f"MalwareBazaar: {info_json.get('query_status', 'sem resultados')}."
+
+        raw_meta = info_json["data"][0]
+        sha256 = raw_meta.get("sha256_hash") or hash_value
+        metadata = {
+            "sha256_hash": sha256,
+            "sha1_hash": raw_meta.get("sha1_hash", "N/D"),
+            "md5_hash": raw_meta.get("md5_hash", "N/D"),
+            "file_name": raw_meta.get("file_name", "N/D"),
+            "file_size": raw_meta.get("file_size", 0),
+            "file_type": raw_meta.get("file_type", "N/D"),
+            "file_type_mime": raw_meta.get("file_type_mime", "N/D"),
+            "signature": raw_meta.get("signature") or "Não classificado",
+            "reporter": raw_meta.get("reporter", "N/D"),
+            "first_seen": raw_meta.get("first_seen", "N/D"),
+            "delivery_method": raw_meta.get("delivery_method") or "N/D",
+            "tags": raw_meta.get("tags") or [],
+            "reference_url": f"https://bazaar.abuse.ch/sample/{sha256}/",
+        }
+
+        # Download encrypted ZIP strictly into RAM
+        dl_resp = requests.post(
+            MALWAREBAZAAR_API,
+            data={"query": "get_file", "sha256_hash": sha256},
+            headers=headers,
+            timeout=max(secrets.http_timeout, 18.0),
+        )
+        if dl_resp.status_code != 200:
+            return metadata, None, f"Metadados obtidos, mas download retornou HTTP {dl_resp.status_code}."
+
+        # Check if response is actually a ZIP (PK\x03\x04) rather than JSON error
+        if not dl_resp.content.startswith(b"PK"):
+            return metadata, None, "MalwareBazaar não retornou arquivo ZIP (verifique Auth-Key)."
+
+        _, sample_bytes = unzip_in_memory_readonly(dl_resp.content, password=ZIP_PASSWORD)
+        return metadata, sample_bytes, "Amostra baixada e aberta exclusivamente em memória (RAM)."
+    except Exception as exc:
+        return None, None, f"Falha na consulta ao MalwareBazaar: {exc}"
+
+
+def render_hex_ascii_html(
+    data: bytes,
+    hits: list[SuspiciousStringHit],
+    start_offset: int = 0,
+    num_bytes: int = 512,
+    bytes_per_row: int = 16,
+) -> str:
+    """Render a safe, color-highlighted Hex + ASCII HTML view for a byte slice."""
+    total_len = len(data)
+    if total_len == 0:
+        return "<div class='hex-empty'>Buffer vazio.</div>"
+
+    # Align start_offset to row boundary
+    aligned_start = max(0, (start_offset // bytes_per_row) * bytes_per_row)
+    end_offset = min(total_len, aligned_start + num_bytes)
+
+    # Map each byte index in the visible slice to its suspicious category (if any)
+    byte_category: dict[int, str] = {}
+    for h in hits:
+        h_start = h.offset
+        h_end = h.offset + h.length
+        if h_end <= aligned_start or h_start >= end_offset:
+            continue
+        for idx in range(max(aligned_start, h_start), min(end_offset, h_end)):
+            byte_category.setdefault(idx, h.category)
+
+    rows_html: list[str] = []
+    for row_off in range(aligned_start, end_offset, bytes_per_row):
+        chunk = data[row_off : min(row_off + bytes_per_row, end_offset)]
+        hex_cells: list[str] = []
+        ascii_cells: list[str] = []
+
+        for i in range(bytes_per_row):
+            if i < len(chunk):
+                b = chunk[i]
+                abs_idx = row_off + i
+                cat = byte_category.get(abs_idx)
+                hex_str = f"{b:02X}"
+                ch = chr(b) if 32 <= b <= 126 else "."
+                ch_escaped = html.escape(ch)
+
+                if cat and cat in CATEGORY_COLORS:
+                    style = CATEGORY_COLORS[cat]
+                    title = html.escape(cat)
+                    hex_cells.append(
+                        f"<span title='{title}' style='background:{style['bg']};"
+                        f"color:{style['text']};border-bottom:1px solid {style['border']};"
+                        f"border-radius:2px;padding:0 1px;'>{hex_str}</span>"
+                    )
+                    ascii_cells.append(
+                        f"<span title='{title}' style='background:{style['bg']};"
+                        f"color:{style['text']};border-bottom:1px solid {style['border']};"
+                        f"border-radius:2px;'>{ch_escaped}</span>"
+                    )
+                else:
+                    dim = "color:#4B5B76;" if b == 0 else "color:#CBD5E1;"
+                    hex_cells.append(f"<span style='{dim}'>{hex_str}</span>")
+                    ascii_cells.append(f"<span style='{dim}'>{ch_escaped}</span>")
+            else:
+                hex_cells.append("<span style='opacity:0;'>00</span>")
+                ascii_cells.append(" ")
+
+            if i == 7:
+                hex_cells.append("<span style='display:inline-block;width:8px;'></span>")
+
+        offset_label = f"{row_off:08X}"
+        rows_html.append(
+            "<div class='hex-row'>"
+            f"<span class='hex-off'>{offset_label}</span>"
+            f"<span class='hex-bytes'>{' '.join(hex_cells)}</span>"
+            f"<span class='hex-ascii'>{''.join(ascii_cells)}</span>"
+            "</div>"
+        )
+
+    header_hex = " ".join(f"{i:02X}" for i in range(8)) + "   " + " ".join(f"{i:02X}" for i in range(8, 16))
+    return (
+        "<div class='hex-viewer'>"
+        "<div class='hex-header'>"
+        "<span class='hex-off'>OFFSET  </span>"
+        f"<span class='hex-bytes'>{header_hex}</span>"
+        "<span class='hex-ascii'>ASCII</span>"
+        "</div>"
+        + "".join(rows_html)
+        + "</div>"
+    )
+
+
+def inspect_artifact_in_memory(
+    ioc: IOCProfile,
+    secrets: AppSecrets,
+    force_demo: bool = False,
+) -> ArtifactLabResult:
+    """Fetch artifact via MalwareBazaar strictly in RAM, or use safe Phexia demo buffer."""
+    is_phexia = is_phexia_indicator(ioc.normalized)
+    is_hash = ioc.ioc_type in {"SHA-256", "MD5", "SHA-1"}
+
+    security_banner = (
+        "ISOLAMENTO ATIVO: Leitura estática 100% em memória (io.BytesIO) • "
+        "Nenhum binário gravado em disco • Zero execução de código."
+    )
+
+    # Attempt live MalwareBazaar fetch for hash IOCs when not forcing demo
+    if is_hash and not force_demo:
+        meta, sample_bytes, msg = _fetch_malwarebazaar_live(ioc.normalized, secrets)
+        if meta is not None and sample_bytes is not None:
+            hits, total_ascii = extract_suspicious_strings(sample_bytes)
+            return ArtifactLabResult(
+                available=True,
+                data_mode="AO VIVO (MALWAREBAZAAR EM MEMÓRIA)",
+                security_banner=security_banner,
+                metadata=meta,
+                binary_magic=detect_binary_magic(sample_bytes),
+                buffer_size=len(sample_bytes),
+                raw_bytes=sample_bytes,
+                suspicious_strings=hits,
+                all_ascii_strings_count=total_ascii,
+                note=msg,
+            )
+
+    # Fallback to safe synthetic in-memory buffer for Phexia case
+    if is_phexia:
+        demo_bytes = build_phexia_demo_buffer()
+        hits, total_ascii = extract_suspicious_strings(demo_bytes)
+        meta = get_phexia_malwarebazaar_metadata()
+        note = (
+            "Modo Demonstração ativo: exibindo buffer estático sintético em memória contendo os "
+            "cabeçalhos Mach-O e strings documentadas da amostra Phexia (7a8fc48c... — sem código executável)."
+            if is_hash
+            else (
+                f"Indicador de rede vinculado à campanha Phexia: correlacionado automaticamente "
+                f"ao loader Mach-O primário ({PHEXIA_SHA256[:16]}...) em buffer estático sintético seguro."
+            )
+        )
+        return ArtifactLabResult(
+            available=True,
+            data_mode="DEMO (BUFFER SINTÉTICO SEGURO EM MEMÓRIA)",
+            security_banner=security_banner,
+            metadata=meta,
+            binary_magic=detect_binary_magic(demo_bytes),
+            buffer_size=len(demo_bytes),
+            raw_bytes=demo_bytes,
+            suspicious_strings=hits,
+            all_ascii_strings_count=total_ascii,
+            note=note,
+        )
+
+    # Non-Phexia non-hash or unavailable MalwareBazaar sample: inspect IOC string safely in memory
+    if not is_hash:
+        synthetic = ioc.normalized.encode("utf-8", errors="ignore")
+        hits, total_ascii = extract_suspicious_strings(synthetic)
+        return ArtifactLabResult(
+            available=False,
+            data_mode="INDISPONÍVEL (IOC DE REDE)",
+            security_banner=security_banner,
+            metadata={"indicador": ioc.defanged, "tipo": ioc.ioc_type},
+            binary_magic="N/A — Indicador de Rede (forneça SHA-256 ou MD5 para baixar amostra no MalwareBazaar)",
+            buffer_size=len(synthetic),
+            raw_bytes=synthetic,
+            suspicious_strings=hits,
+            all_ascii_strings_count=total_ascii,
+            note="Para inspeção Hex/ASCII de artefato binário, informe um hash SHA-256/MD5 ou carregue o Case Phexia.",
+        )
+
+    return ArtifactLabResult(
+        available=False,
+        data_mode="INDISPONÍVEL",
+        security_banner=security_banner,
+        metadata={"hash": ioc.normalized, "tipo": ioc.ioc_type},
+        binary_magic="Amostra não disponível no MalwareBazaar",
+        buffer_size=0,
+        raw_bytes=b"",
+        suspicious_strings=[],
+        all_ascii_strings_count=0,
+        note=(
+            "Amostra não encontrada no MalwareBazaar ou ABUSECH_AUTH_KEY não configurada. "
+            "Configure ABUSECH_AUTH_KEY em Secrets ou clique em 'Carregar Case Real (Phexia macOS)'."
+        ),
+    )

@@ -1,0 +1,224 @@
+"""End-to-end unit tests for the 5-Case CTI Mini-TIP pipeline (offline & deterministic)."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+from pathlib import Path
+
+import pyzipper
+import pytest
+
+# Ensure mini-tip/ is on sys.path when running pytest from workspace root or mini-tip/
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core.case1_ioc import classify_and_normalize_ioc
+from core.case2_consensus import CONSENSUS_THRESHOLD, evaluate_consensus
+from core.case3_campaign import correlate_campaigns
+from core.case4_hex_lab import (
+    inspect_artifact_in_memory,
+    render_hex_ascii_html,
+    unzip_in_memory_readonly,
+)
+from core.case5_soc_outputs import generate_soc_artifacts
+from core.config import AppSecrets
+from core.demo_data import PHEXIA_DOMAIN, PHEXIA_MD5, PHEXIA_SHA256, PHEXIA_TELEGRAM_URL
+
+
+EMPTY_SECRETS = AppSecrets(vt_api_key="", abusech_auth_key="", otx_api_key="", http_timeout=5.0)
+
+
+# ---------------------------------------------------------------------------
+# Case 1 — Regex Classification & Defang
+# ---------------------------------------------------------------------------
+def test_case1_sha256_classification():
+    prof = classify_and_normalize_ioc(PHEXIA_SHA256.upper())
+    assert prof.is_valid is True
+    assert prof.ioc_type == "SHA-256"
+    assert prof.normalized == PHEXIA_SHA256
+    assert prof.defanged == PHEXIA_SHA256
+
+
+def test_case1_md5_classification():
+    prof = classify_and_normalize_ioc(PHEXIA_MD5)
+    assert prof.is_valid is True
+    assert prof.ioc_type == "MD5"
+    assert prof.normalized == PHEXIA_MD5
+
+
+def test_case1_domain_classification_and_defang():
+    prof = classify_and_normalize_ioc("kys.li")
+    assert prof.is_valid is True
+    assert prof.ioc_type == "Domínio"
+    assert prof.defanged == "kys[.]li"
+
+    # Also accepts already-defanged input seamlessly
+    prof_defanged = classify_and_normalize_ioc("kys[.]li")
+    assert prof_defanged.is_valid is True
+    assert prof_defanged.ioc_type == "Domínio"
+    assert prof_defanged.normalized == "kys.li"
+    assert prof_defanged.defanged == "kys[.]li"
+
+
+def test_case1_url_classification_and_defang():
+    prof = classify_and_normalize_ioc("https://t.me/phefuckxiabot")
+    assert prof.is_valid is True
+    assert prof.ioc_type == "URL"
+    assert prof.defanged == "hxxps://t[.]me/phefuckxiabot"
+    assert prof.extracted_domain == "t.me"
+
+    prof_hxxp = classify_and_normalize_ioc("hxxp://kys[.]li/api.php?check=1")
+    assert prof_hxxp.is_valid is True
+    assert prof_hxxp.ioc_type == "URL"
+    assert prof_hxxp.normalized == "http://kys.li/api.php?check=1"
+    assert prof_hxxp.defanged == "hxxp://kys[.]li/api.php?check=1"
+
+
+def test_case1_invalid_input():
+    prof = classify_and_normalize_ioc("not an ioc !!!")
+    assert prof.is_valid is False
+    assert prof.ioc_type == "Desconhecido"
+
+
+# ---------------------------------------------------------------------------
+# Case 2 — Consensus Rule (>= 3 Independent Sources)
+# ---------------------------------------------------------------------------
+def test_case2_phexia_demo_consensus_validated():
+    ioc = classify_and_normalize_ioc(PHEXIA_SHA256)
+    res = evaluate_consensus(ioc, EMPTY_SECRETS, force_demo=True)
+    assert res.confirmed_sources >= CONSENSUS_THRESHOLD
+    assert res.status == "VALIDADO (Alta Confiança)"
+    assert res.badge_level == "success"
+    assert res.overall_data_mode == "DEMO / FALLBACK"
+    assert len(res.sources) == 4
+
+
+def test_case2_unknown_ioc_offline_no_consensus():
+    ioc = classify_and_normalize_ioc("example-benign-test-domain.org")
+    res = evaluate_consensus(ioc, EMPTY_SECRETS, force_demo=True)
+    assert res.confirmed_sources == 0
+    assert res.status == "NÃO VALIDADO (Sem Consenso)"
+
+
+# ---------------------------------------------------------------------------
+# Case 3 — Campaign Correlation
+# ---------------------------------------------------------------------------
+def test_case3_phexia_campaign_correlation():
+    ioc = classify_and_normalize_ioc(PHEXIA_SHA256)
+    c2 = evaluate_consensus(ioc, EMPTY_SECRETS, force_demo=True)
+    c3 = correlate_campaigns(ioc, c2, force_demo=True)
+    assert c3.correlated is True
+    assert "Phexia" in c3.primary_campaign
+    assert any("ClickFix" in c.campaign_name or "EtherHiding" in c.campaign_name for c in c3.campaigns)
+    assert len(c3.campaigns[0].references) >= 3
+
+
+# ---------------------------------------------------------------------------
+# Case 4 — In-Memory ZIP + Hex/ASCII Viewer + Suspicious Strings
+# ---------------------------------------------------------------------------
+def test_case4_in_memory_aes_zip_decryption():
+    # Create an AES-256 encrypted ZIP purely in RAM (like MalwareBazaar)
+    buf = io.BytesIO()
+    sample_content = b"\xca\xfe\xba\xbeTEST_PAYLOAD https://t.me/phefuckxiabot killall Terminal"
+    with pyzipper.AESZipFile(buf, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as zf:
+        zf.setpassword(b"infected")
+        zf.writestr("sample.bin", sample_content)
+
+    name, extracted = unzip_in_memory_readonly(buf.getvalue(), password=b"infected")
+    assert name == "sample.bin"
+    assert extracted == sample_content
+
+
+def test_case4_phexia_demo_hex_and_strings():
+    ioc = classify_and_normalize_ioc(PHEXIA_SHA256)
+    lab = inspect_artifact_in_memory(ioc, EMPTY_SECRETS, force_demo=True)
+    assert lab.available is True
+    assert "Mach-O" in lab.binary_magic
+    assert lab.buffer_size > 0
+    assert len(lab.suspicious_strings) >= 8
+
+    categories = {h.category for h in lab.suspicious_strings}
+    assert "Dead Drop / URL" in categories
+    assert "Domínio / Endpoint C2" in categories
+    assert "Shell / AppleScript / Evasão" in categories
+    assert "Persistência / Caminho Crítico" in categories
+
+    html_dump = render_hex_ascii_html(lab.raw_bytes, lab.suspicious_strings, start_offset=0, num_bytes=512)
+    assert "CA" in html_dump and "FE" in html_dump and "BA" in html_dump and "BE" in html_dump
+    assert "hex-viewer" in html_dump
+
+
+# ---------------------------------------------------------------------------
+# Case 5 — MITRE ATT&CK & Actionable SOC Deliverables
+# ---------------------------------------------------------------------------
+def test_case5_mitre_and_soc_outputs_full_pipeline():
+    ioc = classify_and_normalize_ioc(PHEXIA_SHA256)
+    c2 = evaluate_consensus(ioc, EMPTY_SECRETS, force_demo=True)
+    c4 = inspect_artifact_in_memory(ioc, EMPTY_SECRETS, force_demo=True)
+    c3 = correlate_campaigns(ioc, c2, force_demo=True, extra_strings=[h.value for h in c4.suspicious_strings])
+    c5 = generate_soc_artifacts(ioc, c2, c3, c4)
+
+    tech_ids = {t.technique_id for t in c5.techniques}
+    assert {"T1543.001", "T1102.001", "T1059.002", "T1105"}.issubset(tech_ids)
+
+    # YARA check
+    assert "rule " in c5.yara_rule
+    assert "CA FE BA BE" in c5.yara_rule
+    assert c5.yara_filename.endswith(".yar")
+
+    # Splunk SPL check
+    assert "index=main" in c5.splunk_spl
+    assert "LaunchAgents" in c5.splunk_spl
+    assert "osascript" in c5.splunk_spl
+    assert c5.splunk_filename.endswith(".spl")
+
+    # JSON report check
+    parsed = json.loads(c5.json_report)
+    assert parsed["case_1_ioc_profile"]["ioc_type"] == "SHA-256"
+    assert parsed["case_2_community_consensus"]["status"] == "VALIDADO (Alta Confiança)"
+    assert parsed["case_3_campaign_correlation"]["correlated"] is True
+    assert len(parsed["case_5_mitre_and_soc"]["mitre_attack_techniques"]) >= 4
+    assert c5.json_filename.endswith(".json")
+
+
+@pytest.mark.parametrize("indicator", [PHEXIA_SHA256, PHEXIA_MD5, PHEXIA_DOMAIN, PHEXIA_TELEGRAM_URL])
+def test_all_four_phexia_ioc_types_end_to_end(indicator: str):
+    ioc = classify_and_normalize_ioc(indicator)
+    assert ioc.is_valid is True
+    c2 = evaluate_consensus(ioc, EMPTY_SECRETS, force_demo=True)
+    c4 = inspect_artifact_in_memory(ioc, EMPTY_SECRETS, force_demo=True)
+    c3 = correlate_campaigns(ioc, c2, force_demo=True)
+    c5 = generate_soc_artifacts(ioc, c2, c3, c4)
+    assert c2.confirmed_sources >= 3
+    assert c3.correlated is True
+    assert len(c5.techniques) >= 4
+
+
+def test_streamlit_ui_smoke_and_demo_buttons():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
+    at.run()
+    assert not at.exception
+
+    # Switch to offline Demo mode so test is fast & deterministic
+    at.sidebar.radio[0].set_value("Demonstração (Offline / Sem APIs)").run()
+    assert not at.exception
+
+    # Click main-area "Carregar Case Real (Phexia macOS)" button
+    main_demo_btn = [b for b in at.button if "🧪" in b.label][0]
+    main_demo_btn.click().run()
+    assert not at.exception
+    assert at.session_state["ioc_input"] == PHEXIA_SHA256
+    assert at.session_state["pipeline_result"]["valid"] is True
+
+    # Click sidebar Domain C2 preset button
+    dom_btn = [b for b in at.sidebar.button if b.label == "Domínio C2"][0]
+    dom_btn.click().run()
+    assert not at.exception
+    assert at.session_state["ioc_input"] == PHEXIA_DOMAIN
+    assert at.session_state["pipeline_result"]["ioc"].defanged == "kys[.]li"
+
