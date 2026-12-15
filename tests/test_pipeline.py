@@ -258,19 +258,24 @@ def test_animated_hero_assets_embedded():
     assert "ml-slide s3" in stage_html
     assert "mlPhotoFade" in GLOBAL_DESIGN_CSS
     assert "oklch(" in GLOBAL_DESIGN_CSS
-    assert "DM Sans" in GLOBAL_DESIGN_CSS
+    assert "Figtree" in GLOBAL_DESIGN_CSS
+    assert "prefers-reduced-motion" in GLOBAL_DESIGN_CSS
     assert "#000000" not in GLOBAL_DESIGN_CSS
     assert "#ffffff" not in GLOBAL_DESIGN_CSS.lower()
     assert "border-left: 4px" not in GLOBAL_DESIGN_CSS
 
-    # Verify Mercado Livre yellow delivery truck animation HTML
-    loader_html = build_delivery_loader_html(65, "Consultando fontes", "kys[.]li")
-    assert "ml-truck-svg" in loader_html
+    # Verify Mercado Livre yellow delivery van 4-stage route + dossier arrival HTML
+    loader_html = build_delivery_loader_html(2, "Inspecionando Artefato", "kys[.]li")
+    assert "ml-van-svg" in loader_html
     assert "ml-road-dashes" in loader_html
-    assert "65%" in loader_html
+    assert "Coletando IOC" in loader_html
+    assert "Consultando Comunidade" in loader_html
+    assert "Inspecionando Artefato" in loader_html
+    assert "Em rota de entrega" in loader_html
 
     done_html = build_delivery_complete_html(1.2, "kys[.]li", "VALIDADO (Alta Confiança)")
-    assert "Análise entregue" in done_html
+    assert "Dossiê entregue" in done_html
+    assert "ml-dossier-drop" in done_html
     assert "1.2s" in done_html
 
 

@@ -42,11 +42,31 @@ _MB_CACHE_TTL = 1800.0
 _MB_CACHE_MAX = 10
 
 CATEGORY_COLORS: dict[str, dict[str, str]] = {
-    "Dead Drop / URL": {"bg": "rgba(255, 75, 110, 0.28)", "border": "#FF4B6E", "text": "#FF8FA3"},
-    "Domínio / Endpoint C2": {"bg": "rgba(255, 140, 66, 0.28)", "border": "#FF8C42", "text": "#FFB380"},
-    "Shell / AppleScript / Evasão": {"bg": "rgba(192, 132, 252, 0.28)", "border": "#C084FC", "text": "#E2B8FF"},
-    "Persistência / Caminho Crítico": {"bg": "rgba(250, 204, 21, 0.26)", "border": "#FACC15", "text": "#FDE047"},
-    "Assinatura / Cabeçalho Binário": {"bg": "rgba(56, 189, 248, 0.24)", "border": "#38BDF8", "text": "#7DD3FC"},
+    "Dead Drop / URL": {
+        "bg": "oklch(62% 0.20 18 / 0.24)",
+        "border": "oklch(68% 0.21 18)",
+        "text": "oklch(82% 0.14 18)",
+    },
+    "Domínio / Endpoint C2": {
+        "bg": "oklch(70% 0.17 55 / 0.24)",
+        "border": "oklch(74% 0.17 55)",
+        "text": "oklch(86% 0.12 58)",
+    },
+    "Shell / AppleScript / Evasão": {
+        "bg": "oklch(68% 0.17 295 / 0.24)",
+        "border": "oklch(74% 0.17 295)",
+        "text": "oklch(86% 0.11 295)",
+    },
+    "Persistência / Caminho Crítico": {
+        "bg": "oklch(86% 0.16 95 / 0.22)",
+        "border": "oklch(88% 0.17 95)",
+        "text": "oklch(92% 0.13 96)",
+    },
+    "Assinatura / Cabeçalho Binário": {
+        "bg": "oklch(72% 0.14 235 / 0.22)",
+        "border": "oklch(76% 0.14 235)",
+        "text": "oklch(86% 0.10 235)",
+    },
 }
 
 # Ordered regex rules for automatic suspicious string highlighting
@@ -378,7 +398,7 @@ def render_hex_ascii_html(
                         f"border-radius:2px;'>{ch_escaped}</span>"
                     )
                 else:
-                    dim = "color:#4B5B76;" if b == 0 else "color:#CBD5E1;"
+                    dim = "color:oklch(52% 0.02 260);" if b == 0 else "color:oklch(88% 0.01 255);"
                     hex_cells.append(f"<span style='{dim}'>{hex_str}</span>")
                     ascii_cells.append(f"<span style='{dim}'>{ch_escaped}</span>")
             else:

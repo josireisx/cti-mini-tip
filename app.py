@@ -70,14 +70,15 @@ def _run_full_pipeline_with_delivery(
     secrets: AppSecrets,
     loader_slot,
 ) -> dict:
-    """Execute all 5 stages while driving the yellow Mercado Livre delivery truck live."""
+    """Execute all 5 stages truthfully while advancing the yellow delivery van across 4 route stops."""
     t0 = time.perf_counter()
     preview = raw_ioc.strip() or "Indicador"
 
+    # Stop 0: Coletando IOC
     loader_slot.markdown(
         build_delivery_loader_html(
-            18,
-            "Saindo do centro de triagem — classificando indicador e aplicando defang seguro",
+            0,
+            "Coletando IOC — identificando formato por Regex e aplicando defang seguro",
             preview,
         ),
         unsafe_allow_html=True,
@@ -87,30 +88,33 @@ def _run_full_pipeline_with_delivery(
         loader_slot.empty()
         return {"valid": False, "ioc": ioc}
 
+    # Stop 1: Consultando Comunidade
     loader_slot.markdown(
         build_delivery_loader_html(
-            42,
-            "Em rota de validação — consultando fontes independentes em paralelo (consenso ≥ 3)",
+            1,
+            "Consultando Comunidade — validando consenso em fontes independentes (regra ≥ 3)",
             ioc.defanged,
         ),
         unsafe_allow_html=True,
     )
     consensus: ConsensusResult = evaluate_consensus(ioc, secrets, force_demo=force_demo)
 
+    # Stop 2: Inspecionando Artefato
     loader_slot.markdown(
         build_delivery_loader_html(
-            68,
-            "Inspecionando artefato em memória RAM e extraindo strings suspeitas",
+            2,
+            "Inspecionando Artefato — lendo amostra em memória RAM e destacando strings suspeitas",
             ioc.defanged,
         ),
         unsafe_allow_html=True,
     )
     lab: ArtifactLabResult = inspect_artifact_in_memory(ioc, secrets, force_demo=force_demo)
 
+    # Stop 3: Em rota de entrega
     loader_slot.markdown(
         build_delivery_loader_html(
-            84,
-            "Cruzando campanhas em feeds públicos de CTI e mapeando MITRE ATT&CK",
+            3,
+            "Em rota de entrega — correlacionando campanhas RSS e montando dossiê YARA, Splunk e JSON",
             ioc.defanged,
         ),
         unsafe_allow_html=True,
@@ -125,20 +129,8 @@ def _run_full_pipeline_with_delivery(
     )
     soc: SOCArtifactsResult = generate_soc_artifacts(ioc, consensus, campaign, lab)
 
-    # Brief arrival beat so the user sees the truck reach destination smoothly
-    loader_slot.markdown(
-        build_delivery_loader_html(
-            92,
-            "Chegando ao destino — preparando YARA, Splunk SPL e relatório JSON",
-            ioc.defanged,
-        ),
-        unsafe_allow_html=True,
-    )
-    elapsed = max(0.3, time.perf_counter() - t0)
-    if elapsed < 0.65:
-        time.sleep(0.35)
-        elapsed = time.perf_counter() - t0
-
+    # Truthful completion — zero artificial sleep (Impeccable delight.md)
+    elapsed = max(0.1, time.perf_counter() - t0)
     loader_slot.empty()
     return {
         "valid": True,
@@ -480,7 +472,7 @@ camp_short = campaign.primary_campaign if len(campaign.primary_campaign) <= 30 e
 
 st.markdown(
     f"""
-    <div class="ml-summary-strip">
+    <div class="ml-summary-strip ml-results-reveal">
         <div class="ml-summary-cell">
             <div class="ml-sum-lbl">Indicador</div>
             <div class="ml-sum-val">{html.escape(ioc.ioc_type)}</div>
@@ -529,7 +521,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
 # TAB 1 — Triagem e Defang
 # ===========================================================================
 with tab1:
-    st.markdown("#### Triagem, Normalização e Defang Seguro")
+    st.markdown("<div class='ml-tab-heading'>Triagem, Normalização e Defang Seguro</div>", unsafe_allow_html=True)
     st.markdown(
         f"<span class='badge badge-success'>{html.escape(ioc.ioc_type)}</span>"
         f"<span class='badge badge-info'>{html.escape(ioc.tlp)}</span>"
@@ -573,7 +565,7 @@ with tab1:
 # TAB 2 — Consenso Multi-Fonte (Regra >= 3)
 # ===========================================================================
 with tab2:
-    st.markdown("#### Validação por Consenso da Comunidade (Regra ≥ 3 Fontes)")
+    st.markdown("<div class='ml-tab-heading'>Validação por Consenso da Comunidade (Regra ≥ 3 Fontes)</div>", unsafe_allow_html=True)
 
     banner_cls = "soc-card-highlight" if consensus.badge_level == "success" else "soc-card-warn"
     st.markdown(
@@ -635,7 +627,7 @@ with tab2:
                     f"Confiança: <b>{html.escape(src.confidence_label)}</b> &nbsp;|&nbsp; "
                     f"1ª obs.: {html.escape(src.first_seen)}"
                     f"</div>"
-                    f"<div style='font-size:0.88rem;color:var(--ink-primary);margin-bottom:0.5rem;line-height:1.54;'>{html.escape(src.summary)}</div>"
+                    f"<div class='ml-prose-body' style='margin-bottom:0.5rem;'>{html.escape(src.summary)}</div>"
                     f"<div style='display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;color:var(--ink-muted);'>"
                     f"<span>{html.escape(src.note)}</span>{ref_link}"
                     f"</div></div>",
@@ -647,7 +639,7 @@ with tab2:
 # TAB 3 — Campanhas e Feeds RSS Públicos
 # ===========================================================================
 with tab3:
-    st.markdown("#### Correlação de Campanha (Feeds RSS Públicos + Comunidade)")
+    st.markdown("<div class='ml-tab-heading'>Correlação de Campanha (Feeds RSS Públicos + Comunidade)</div>", unsafe_allow_html=True)
     st.markdown(
         f"{_mode_badge_html(campaign.data_mode)}"
         f"<span class='badge badge-neutral'>Feeds RSS online: {campaign.feeds_online}/{campaign.feeds_total}</span>"
@@ -674,7 +666,7 @@ with tab3:
                 f"<span class='badge badge-neutral'>{html.escape(camp.confidence)}</span>"
                 f"{_mode_badge_html(camp.source_type)}</div></div>"
                 f"<div style='font-size:0.84rem;color:var(--ink-secondary);margin:0.4rem 0;'><b>Ecossistema / Ator:</b> {html.escape(camp.threat_actor_ecosystem)}</div>"
-                f"<div style='font-size:0.90rem;color:var(--ink-primary);margin:0.45rem 0;line-height:1.58;'>{html.escape(camp.summary)}</div>"
+                f"<div class='ml-prose-body' style='margin:0.45rem 0;'>{html.escape(camp.summary)}</div>"
                 f"<div style='margin-top:0.45rem;'><span style='font-size:0.78rem;color:var(--ink-secondary);'>Termos e tags cruzados:</span><br>{kws_html}</div>"
                 f"</div>",
                 unsafe_allow_html=True,
@@ -739,7 +731,7 @@ with tab3:
 # TAB 4 — Laboratório Seguro de Visualização (Hex / ASCII em RAM)
 # ===========================================================================
 with tab4:
-    st.markdown("#### Laboratório Seguro de Visualização (MalwareBazaar + Hex / ASCII)")
+    st.markdown("<div class='ml-tab-heading'>Laboratório Seguro de Visualização (MalwareBazaar + Hex / ASCII)</div>", unsafe_allow_html=True)
     st.markdown(
         f"<div class='security-banner'>{SVG_SHIELD_LOCK}<span>{html.escape(lab.security_banner)}</span></div>",
         unsafe_allow_html=True,
@@ -896,7 +888,7 @@ with tab4:
 # TAB 5 — MITRE ATT&CK e Insumos para o SOC
 # ===========================================================================
 with tab5:
-    st.markdown("#### Mapeamento MITRE ATT&CK e Insumos para o SOC")
+    st.markdown("<div class='ml-tab-heading'>Mapeamento MITRE ATT&amp;CK e Insumos para o SOC</div>", unsafe_allow_html=True)
 
     if soc.techniques:
         st.markdown("**Táticas e técnicas mapeadas automaticamente**")
