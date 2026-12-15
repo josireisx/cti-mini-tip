@@ -1,17 +1,20 @@
-"""Josi Analyzer Malware Web — Design System (Impeccable OKLCH + Nuances Mercado Livre / Andes).
+"""Josi Analyzer Malware Web — Design System & Mercado Livre Delivery Animation.
 
-Regras aplicadas (Impeccable):
-- Todas as cores em OKLCH com neutros tintados à paleta da marca (sem #000 nem #fff puros).
-- Hierarquia clara inspirada na interatividade do Mercado Livre (faixa superior amarela,
-  busca em destaque, azul de ação confiável, cards brancos alabastro de nível único).
-- Zero emojis, zero listas de bullets padrão de IA, zero degradês neon roxo/ciano,
-  zero aninhamento card-dentro-de-card.
-- Animações fluidas de entrada (staggered fade-up), galeria fotográfica animada e microinterações táteis.
+Audited strictly against Impeccable (SKILL.md + reference/craft-floor.md + operate.md):
+- OKLCH palette only; zero pure #000/#fff; neutrals tinted toward brand hue.
+- Authentic single human product sans-serif (DM Sans) for all UI; monospace strictly for
+  hashes, hex offsets, and code blocks (never as a decorative costume).
+- Zero kickers/eyebrows above headings, zero one-sided accent bars on rounded boxes,
+  zero identical icon+text card grids, zero card-in-card nesting, zero emoji/unicode glyphs.
+- One authored signature motion moment: the Mercado Livre-inspired yellow delivery van
+  delivering the hash/IOC analysis across live pipeline checkpoints.
+- Styled browser surfaces (selection, caret, scrollbars, focus rings, tabular-nums).
 """
 
 from __future__ import annotations
 
 import base64
+import html
 from pathlib import Path
 from typing import Callable
 
@@ -19,47 +22,144 @@ import streamlit as st
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
+# ---------------------------------------------------------------------------
+# Hand-authored, consistent 1.75px-stroke inline SVGs (no emojis/unicode icons)
+# ---------------------------------------------------------------------------
+SVG_LINK_EXT = (
+    "<svg width='13' height='13' viewBox='0 0 16 16' fill='none' "
+    "stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' "
+    "style='vertical-align:-2px;margin-left:4px;'>"
+    "<path d='M6 3h7v7'/><path d='M13 3L6 10'/></svg>"
+)
+
+SVG_CHECK_SM = (
+    "<svg width='14' height='14' viewBox='0 0 16 16' fill='none' "
+    "stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' "
+    "style='vertical-align:-2px;margin-right:5px;'>"
+    "<path d='M3 8.5l3.2 3.2L13 4.8'/></svg>"
+)
+
+SVG_SHIELD_LOCK = (
+    "<svg width='15' height='15' viewBox='0 0 16 16' fill='none' "
+    "stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' "
+    "style='vertical-align:-2px;margin-right:6px;flex-shrink:0;'>"
+    "<path d='M8 1.8L2.8 4v3.8c0 3.2 2.2 5.7 5.2 6.5 3-.8 5.2-3.3 5.2-6.5V4L8 1.8z'/>"
+    "<path d='M6 8.2l1.4 1.4L10.3 6.6'/></svg>"
+)
+
+# Signature Mercado Livre-inspired yellow delivery van SVG (driving state + parked badge)
+SVG_DELIVERY_TRUCK = """
+<svg class="ml-truck-svg" width="96" height="52" viewBox="0 0 96 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Speed lines behind cargo box -->
+    <line class="ml-wind-1" x1="2" y1="16" x2="13" y2="16" stroke="oklch(28% 0.095 268 / 0.45)" stroke-width="2" stroke-linecap="round"/>
+    <line class="ml-wind-2" x1="5" y1="24" x2="14" y2="24" stroke="oklch(59% 0.195 256 / 0.55)" stroke-width="2" stroke-linecap="round"/>
+    <line class="ml-wind-3" x1="1" y1="31" x2="11" y2="31" stroke="oklch(28% 0.095 268 / 0.35)" stroke-width="2" stroke-linecap="round"/>
+
+    <g class="ml-truck-chassis">
+        <!-- Main cargo box (signature ML yellow) -->
+        <rect x="16" y="8" width="46" height="29" rx="4" fill="oklch(92.2% 0.192 98.5)" stroke="oklch(28% 0.095 268)" stroke-width="2"/>
+        <!-- Navy lower accent trim -->
+        <path d="M17 31H61V34C61 35.6569 59.6569 37 58 37H20C18.3431 37 17 35.6569 17 34V31Z" fill="oklch(28% 0.095 268)"/>
+        <!-- Package emblem on cargo side -->
+        <rect x="27" y="14" width="16" height="12" rx="2" fill="oklch(99.1% 0.004 95)" stroke="oklch(28% 0.095 268)" stroke-width="1.6"/>
+        <path d="M27 18.5H43M35 14V26" stroke="oklch(59% 0.195 256)" stroke-width="1.6"/>
+        <!-- Fast stripe -->
+        <path d="M47 17H56M49 22H56" stroke="oklch(28% 0.095 268)" stroke-width="1.8" stroke-linecap="round"/>
+
+        <!-- Cab -->
+        <path d="M62 15H76.5C78.3 15 79.9 16.0 80.7 17.6L86.4 27.2C86.8 27.9 87 28.7 87 29.5V34C87 35.6569 85.6569 37 84 37H62V15Z" fill="oklch(92.2% 0.192 98.5)" stroke="oklch(28% 0.095 268)" stroke-width="2" stroke-linejoin="round"/>
+        <!-- Cab windshield -->
+        <path d="M66 18.5H75.6L81.2 27H66V18.5Z" fill="oklch(94.5% 0.032 254)" stroke="oklch(28% 0.095 268)" stroke-width="1.6" stroke-linejoin="round"/>
+        <!-- Headlight -->
+        <rect x="83" y="30" width="4" height="3.2" rx="1" fill="oklch(99.1% 0.004 95)" stroke="oklch(28% 0.095 268)" stroke-width="1.2"/>
+        <!-- Front bumper -->
+        <rect x="85" y="34" width="4" height="3" rx="1" fill="oklch(28% 0.095 268)"/>
+    </g>
+
+    <!-- Rear wheel -->
+    <g class="ml-wheel ml-wheel-rear">
+        <circle cx="31" cy="39" r="7" fill="oklch(23.5% 0.028 265)" stroke="oklch(99.1% 0.004 95)" stroke-width="1.6"/>
+        <circle cx="31" cy="39" r="2.6" fill="oklch(92.2% 0.192 98.5)"/>
+        <line x1="31" y1="33.5" x2="31" y2="44.5" stroke="oklch(75% 0.02 260)" stroke-width="1.2"/>
+        <line x1="25.5" y1="39" x2="36.5" y2="39" stroke="oklch(75% 0.02 260)" stroke-width="1.2"/>
+    </g>
+    <!-- Front wheel -->
+    <g class="ml-wheel ml-wheel-front">
+        <circle cx="73" cy="39" r="7" fill="oklch(23.5% 0.028 265)" stroke="oklch(99.1% 0.004 95)" stroke-width="1.6"/>
+        <circle cx="73" cy="39" r="2.6" fill="oklch(92.2% 0.192 98.5)"/>
+        <line x1="73" y1="33.5" x2="73" y2="44.5" stroke="oklch(75% 0.02 260)" stroke-width="1.2"/>
+        <line x1="67.5" y1="39" x2="78.5" y2="39" stroke="oklch(75% 0.02 260)" stroke-width="1.2"/>
+    </g>
+</svg>
+"""
+
+SVG_DELIVERY_TRUCK_MINI = """
+<svg width="34" height="20" viewBox="0 0 96 52" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;" aria-hidden="true">
+    <rect x="16" y="8" width="46" height="29" rx="4" fill="oklch(92.2% 0.192 98.5)" stroke="oklch(28% 0.095 268)" stroke-width="3"/>
+    <path d="M62 15H76.5C78.3 15 79.9 16 80.7 17.6L86.4 27.2C86.8 27.9 87 28.7 87 29.5V34C87 35.7 85.7 37 84 37H62V15Z" fill="oklch(92.2% 0.192 98.5)" stroke="oklch(28% 0.095 268)" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M66 19H75.2L80.6 27H66V19Z" fill="oklch(94.5% 0.032 254)" stroke="oklch(28% 0.095 268)" stroke-width="2"/>
+    <circle cx="31" cy="39" r="7" fill="oklch(23.5% 0.028 265)"/>
+    <circle cx="73" cy="39" r="7" fill="oklch(23.5% 0.028 265)"/>
+</svg>
+"""
+
+
 GLOBAL_DESIGN_CSS = """
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
     :root {
-        /* Brand Palette in OKLCH — Mercado Livre / Andes Nuances */
+        /* Mercado Livre / Andes OKLCH System (no #000 or #fff) */
         --ml-yellow: oklch(92.2% 0.192 98.5);
-        --ml-yellow-soft: oklch(95.6% 0.115 98.5);
-        --ml-blue: oklch(59.0% 0.195 256.0);
-        --ml-blue-hover: oklch(53.0% 0.205 256.0);
-        --ml-blue-tint: oklch(94.5% 0.032 254.0);
-        --ml-navy: oklch(28.0% 0.095 268.0);
+        --ml-yellow-border: oklch(84.5% 0.155 96.5);
+        --ml-blue: oklch(57.5% 0.198 256.5);
+        --ml-blue-hover: oklch(51.5% 0.205 256.5);
+        --ml-blue-tint: oklch(95.2% 0.026 254.0);
+        --ml-navy: oklch(27.5% 0.092 268.0);
+        --ml-navy-on-yellow: oklch(24.0% 0.068 268.0);
 
-        /* Warm Brand-Tinted Neutrals (no pure #fff or #000) */
-        --bg-canvas: oklch(96.2% 0.008 92.0);
-        --bg-surface: oklch(99.1% 0.004 95.0);
-        --bg-subtle: oklch(93.8% 0.010 92.0);
-        --border-line: oklch(88.2% 0.012 90.0);
-        --border-strong: oklch(79.5% 0.016 90.0);
+        /* Warm brand-tinted neutrals */
+        --bg-canvas: oklch(96.0% 0.008 92.0);
+        --bg-surface: oklch(99.2% 0.004 95.0);
+        --bg-subtle: oklch(93.6% 0.010 92.0);
+        --border-line: oklch(88.0% 0.012 90.0);
+        --border-strong: oklch(78.5% 0.016 90.0);
 
-        /* High-Contrast Ink */
-        --ink-primary: oklch(23.5% 0.028 265.0);
-        --ink-secondary: oklch(44.5% 0.022 262.0);
-        --ink-muted: oklch(56.0% 0.018 260.0);
+        /* Text hierarchy */
+        --ink-primary: oklch(23.5% 0.026 265.0);
+        --ink-secondary: oklch(43.5% 0.020 262.0);
+        --ink-muted: oklch(54.0% 0.016 260.0);
 
-        /* Semantic Colors */
-        --sem-green: oklch(54.0% 0.165 152.0);
-        --sem-green-bg: oklch(94.8% 0.038 152.0);
-        --sem-amber: oklch(56.0% 0.155 64.0);
-        --sem-amber-bg: oklch(95.5% 0.048 82.0);
-        --sem-red: oklch(53.5% 0.205 24.0);
-        --sem-red-bg: oklch(95.0% 0.036 22.0);
+        /* Semantic states */
+        --sem-green: oklch(48.5% 0.155 152.0);
+        --sem-green-bg: oklch(94.8% 0.036 152.0);
+        --sem-green-border: oklch(82.0% 0.085 152.0);
+        --sem-amber: oklch(50.5% 0.145 62.0);
+        --sem-amber-bg: oklch(95.6% 0.044 82.0);
+        --sem-amber-border: oklch(84.0% 0.095 78.0);
+        --sem-red: oklch(51.5% 0.200 24.0);
+        --sem-red-bg: oklch(95.2% 0.034 22.0);
+        --sem-red-border: oklch(84.0% 0.085 22.0);
 
-        /* Forensic Terminal Surface (Hex/ASCII & Code only) */
+        /* Dedicated dark forensic terminal (Hex/ASCII & Code only) */
         --term-bg: oklch(17.5% 0.024 264.0);
-        --term-border: oklch(26.5% 0.026 264.0);
+        --term-border: oklch(27.0% 0.026 264.0);
         --term-ink: oklch(92.0% 0.008 95.0);
     }
 
+    /* Browser surfaces themed from palette (Impeccable craft-floor) */
+    ::selection {
+        background: oklch(92.2% 0.192 98.5);
+        color: oklch(23.5% 0.026 265.0);
+    }
+    * {
+        caret-color: var(--ml-blue);
+        scrollbar-color: var(--border-strong) var(--bg-canvas);
+        scrollbar-width: thin;
+    }
+
     html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
         -webkit-font-smoothing: antialiased;
         color: var(--ink-primary);
     }
@@ -69,14 +169,12 @@ GLOBAL_DESIGN_CSS = """
         color: var(--ink-primary);
     }
 
-    /* Streamlit top bar blended with ML yellow accent */
     header[data-testid="stHeader"] {
         background: var(--ml-yellow);
-        border-bottom: 1px solid oklch(85.0% 0.165 96.0);
+        border-bottom: 1px solid var(--ml-yellow-border);
     }
     footer { visibility: hidden; }
 
-    /* Sidebar — clean Andes light panel */
     section[data-testid="stSidebar"] {
         background: var(--bg-surface);
         border-right: 1px solid var(--border-line);
@@ -87,93 +185,80 @@ GLOBAL_DESIGN_CSS = """
         color: var(--ink-primary);
     }
 
-    /* Smooth Entrance Keyframes */
-    @keyframes mlFadeUp {
-        from { opacity: 0; transform: translateY(14px); }
-        to   { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes mlProgressGrow {
-        from { transform: scaleX(0); }
-        to   { transform: scaleX(1); }
-    }
-
-    .anim-up-1 { animation: mlFadeUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
-    .anim-up-2 { animation: mlFadeUp 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both; }
-    .anim-up-3 { animation: mlFadeUp 0.66s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both; }
-
-    /* Andes-Style Buttons */
+    /* Buttons — crisp Mercado Livre Andes proportions */
     .stButton > button,
     .stDownloadButton > button {
         border-radius: 6px !important;
+        font-family: 'DM Sans', sans-serif !important;
         font-weight: 600 !important;
-        font-size: 0.87rem !important;
-        letter-spacing: -0.005em;
+        font-size: 0.875rem !important;
         padding: 0.52rem 1rem !important;
         border: 1px solid var(--border-strong) !important;
         background: var(--bg-surface) !important;
         color: var(--ml-blue) !important;
-        box-shadow: 0 1px 2px oklch(23.5% 0.028 265.0 / 0.06) !important;
-        transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease !important;
+        box-shadow: 0 1px 2px oklch(23.5% 0.026 265.0 / 0.06) !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
     }
     .stButton > button:hover,
     .stDownloadButton > button:hover {
         background: var(--ml-blue-tint) !important;
         border-color: var(--ml-blue) !important;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px oklch(28.0% 0.095 268.0 / 0.10) !important;
+        box-shadow: 0 3px 10px oklch(27.5% 0.092 268.0 / 0.10) !important;
+    }
+    .stButton > button:focus-visible,
+    .stDownloadButton > button:focus-visible {
+        outline: 2px solid var(--ml-blue) !important;
+        outline-offset: 2px !important;
     }
     .stButton > button[kind="primary"],
     .stDownloadButton > button[kind="primary"] {
         background: var(--ml-blue) !important;
         border: 1px solid var(--ml-blue) !important;
         color: var(--bg-surface) !important;
-        box-shadow: 0 2px 8px oklch(59.0% 0.195 256.0 / 0.25) !important;
+        box-shadow: 0 2px 6px oklch(57.5% 0.198 256.5 / 0.24) !important;
     }
     .stButton > button[kind="primary"]:hover,
     .stDownloadButton > button[kind="primary"]:hover {
         background: var(--ml-blue-hover) !important;
         border-color: var(--ml-blue-hover) !important;
-        box-shadow: 0 6px 16px oklch(53.0% 0.205 256.0 / 0.30) !important;
     }
 
-    /* Search-First Input — Inspired by Mercado Livre's iconic search bar */
+    /* Search-First Input — Real Mercado Livre Search Bar Feel */
     .stTextInput input {
         background: var(--bg-surface) !important;
         border: 1.5px solid var(--border-line) !important;
         border-radius: 6px !important;
         color: var(--ink-primary) !important;
-        font-family: 'JetBrains Mono', monospace !important;
-        font-size: 0.88rem !important;
-        padding: 0.62rem 0.9rem !important;
-        box-shadow: 0 1px 3px oklch(23.5% 0.028 265.0 / 0.08) !important;
-        transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+        font-family: 'DM Sans', sans-serif !important;
+        font-size: 0.92rem !important;
+        padding: 0.62rem 0.95rem !important;
+        box-shadow: 0 1px 3px oklch(23.5% 0.026 265.0 / 0.08) !important;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
     }
     .stTextInput input::placeholder {
         color: var(--ink-muted) !important;
-        font-family: 'Plus Jakarta Sans', sans-serif !important;
     }
     .stTextInput input:focus {
         border-color: var(--ml-blue) !important;
-        box-shadow: 0 0 0 3px oklch(59.0% 0.195 256.0 / 0.16) !important;
+        box-shadow: 0 0 0 3px oklch(57.5% 0.198 256.5 / 0.16) !important;
     }
 
-    /* Andes Navigation Tabs */
+    /* Navigation Tabs — clean underline, no box clutter */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 0.2rem;
+        gap: 0.25rem;
         background: var(--bg-surface);
         border: 1px solid var(--border-line);
         border-radius: 8px;
-        padding: 0.28rem 0.45rem;
-        box-shadow: 0 1px 2px oklch(23.5% 0.028 265.0 / 0.05);
+        padding: 0.25rem 0.45rem;
     }
     .stTabs [data-baseweb="tab"] {
-        border-radius: 6px;
+        border-radius: 5px;
         color: var(--ink-secondary);
+        font-family: 'DM Sans', sans-serif;
         font-weight: 600;
-        font-size: 0.85rem;
-        padding: 0.58rem 0.95rem;
+        font-size: 0.875rem;
+        padding: 0.56rem 0.95rem;
         border-bottom: 2px solid transparent;
-        transition: color 0.16s ease, background-color 0.16s ease;
     }
     .stTabs [data-baseweb="tab"]:hover {
         color: var(--ml-navy);
@@ -182,123 +267,102 @@ GLOBAL_DESIGN_CSS = """
     .stTabs [aria-selected="true"] {
         background: var(--ml-blue-tint) !important;
         color: var(--ml-navy) !important;
-        border-bottom: 2.5px solid var(--ml-blue) !important;
+        border-bottom: 2px solid var(--ml-blue) !important;
     }
 
-    /* Signature Mercado Livre Yellow Header Band (Landing & Workspace) */
-    .ml-top-band {
-        background: linear-gradient(180deg, var(--ml-yellow) 0%, var(--ml-yellow) 72%, var(--bg-canvas) 100%);
-        border-radius: 12px;
-        padding: 1.2rem 1.5rem 1.65rem 1.5rem;
+    /* -------------------------------------------------------------------
+       Authentic Mercado Livre Top Bar (Clean: Brand + Action, zero chip clutter)
+    ------------------------------------------------------------------- */
+    .ml-header-bar {
+        background: var(--ml-yellow);
+        border: 1px solid var(--ml-yellow-border);
+        border-radius: 10px;
+        padding: 1.05rem 1.4rem;
         margin-bottom: 1.5rem;
-        border: 1px solid oklch(87.0% 0.145 96.5);
-    }
-    .ml-nav-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 0.85rem;
-        padding-bottom: 1rem;
-        margin-bottom: 1.4rem;
-        border-bottom: 1px solid oklch(28.0% 0.095 268.0 / 0.14);
+        gap: 0.8rem;
     }
-    .ml-brand-lockup {
+    .ml-brand-group {
         display: flex;
         align-items: center;
-        gap: 0.72rem;
+        gap: 0.75rem;
     }
-    .ml-monogram {
+    .ml-logo-badge {
         width: 38px;
         height: 38px;
         border-radius: 8px;
         background: var(--ml-navy);
         color: var(--ml-yellow);
-        font-weight: 800;
+        font-weight: 700;
         font-size: 0.95rem;
         letter-spacing: -0.02em;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 2px 6px oklch(28.0% 0.095 268.0 / 0.22);
     }
-    .ml-brand-title {
-        font-size: 1.12rem;
-        font-weight: 800;
-        color: var(--ml-navy);
-        letter-spacing: -0.025em;
-        line-height: 1.1;
+    .ml-site-name {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--ml-navy-on-yellow);
+        letter-spacing: -0.02em;
+        line-height: 1.15;
     }
-    .ml-brand-sub {
-        font-size: 0.74rem;
+    .ml-site-note {
+        font-size: 0.80rem;
+        font-weight: 500;
+        color: oklch(30.0% 0.062 268.0);
+    }
+    .ml-header-right {
+        font-size: 0.82rem;
         font-weight: 600;
-        color: oklch(34.0% 0.065 266.0);
-    }
-    .ml-nav-tags {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-    }
-    .ml-nav-chip {
-        background: var(--bg-surface);
-        color: var(--ml-navy);
-        border: 1px solid oklch(28.0% 0.095 268.0 / 0.14);
-        border-radius: 999px;
-        padding: 0.24rem 0.72rem;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.71rem;
-        font-weight: 600;
-    }
-    .ml-nav-chip-ok {
-        background: var(--sem-green-bg);
-        color: var(--sem-green);
-        border-color: oklch(54.0% 0.165 152.0 / 0.30);
+        color: var(--ml-navy-on-yellow);
     }
 
-    /* Hero Typography on Warm Yellow Band */
-    .ml-hero-kicker {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.73rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.07em;
+    /* -------------------------------------------------------------------
+       Landing Page — Clean Human Typography (No kickers, no 5-card AI grids)
+    ------------------------------------------------------------------- */
+    .ml-landing-h1 {
+        font-size: 2.35rem;
+        font-weight: 700;
+        line-height: 1.14;
+        letter-spacing: -0.03em;
         color: var(--ml-navy);
-        margin-bottom: 0.65rem;
+        margin: 0.25rem 0 0.85rem 0;
+        max-width: 19ch;
     }
-    .ml-hero-h1 {
-        font-size: clamp(2.0rem, 3.2vw, 2.85rem);
-        font-weight: 800;
-        line-height: 1.12;
-        letter-spacing: -0.035em;
-        color: var(--ml-navy);
-        margin: 0 0 0.9rem 0;
-    }
-    .ml-hero-lead {
-        font-size: 0.98rem;
+    .ml-landing-copy {
+        font-size: 1rem;
         line-height: 1.62;
-        color: oklch(28.0% 0.045 265.0);
-        margin: 0 0 1.25rem 0;
-        max-width: 540px;
+        color: var(--ink-secondary);
+        margin: 0 0 1.35rem 0;
+        max-width: 58ch;
+    }
+    .ml-search-hint {
+        font-size: 0.80rem;
+        color: var(--ink-muted);
+        margin: 0.35rem 0 1.1rem 0;
     }
 
-    /* Animated Editorial Showcase Card (Mercado Livre Banner Carousel feel) */
-    .ml-carousel {
+    /* Editorial Photo Showcase (clean full border, smooth crossfade) */
+    .ml-showcase {
         position: relative;
         width: 100%;
         aspect-ratio: 16 / 10;
         border-radius: 10px;
         overflow: hidden;
         background: var(--term-bg);
-        border: 1px solid oklch(28.0% 0.095 268.0 / 0.18);
-        box-shadow: 0 14px 34px oklch(28.0% 0.095 268.0 / 0.16);
+        border: 1px solid var(--border-line);
+        box-shadow: 0 8px 24px oklch(23.5% 0.026 265.0 / 0.12);
     }
     .ml-slide {
         position: absolute;
         inset: 0;
         opacity: 0;
         transform: scale(1.0);
-        animation: mlCarouselFade 18s infinite ease-in-out;
+        animation: mlPhotoFade 18s infinite ease-in-out;
         will-change: opacity, transform;
     }
     .ml-slide img {
@@ -306,38 +370,35 @@ GLOBAL_DESIGN_CSS = """
         height: 100%;
         object-fit: cover;
         display: block;
-        filter: contrast(1.03) brightness(0.90);
     }
     .ml-slide.s1 { animation-delay: 0s; }
     .ml-slide.s2 { animation-delay: 6s; }
     .ml-slide.s3 { animation-delay: 12s; }
-
-    @keyframes mlCarouselFade {
-        0%   { opacity: 0; transform: scale(1.01); }
-        6%   { opacity: 1; transform: scale(1.02); }
-        31%  { opacity: 1; transform: scale(1.06); }
-        38%  { opacity: 0; transform: scale(1.07); }
-        100% { opacity: 0; transform: scale(1.01); }
+    @keyframes mlPhotoFade {
+        0%   { opacity: 0; transform: scale(1.0); }
+        6%   { opacity: 1; transform: scale(1.015); }
+        31%  { opacity: 1; transform: scale(1.05); }
+        38%  { opacity: 0; transform: scale(1.06); }
+        100% { opacity: 0; transform: scale(1.0); }
     }
-
-    .ml-carousel-scrim {
+    .ml-showcase-scrim {
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, oklch(17.5% 0.024 264.0 / 0.08) 0%, oklch(17.5% 0.024 264.0 / 0.22) 50%, oklch(17.5% 0.024 264.0 / 0.92) 100%);
+        background: linear-gradient(180deg, transparent 42%, oklch(17.5% 0.024 264.0 / 0.88) 100%);
         pointer-events: none;
         z-index: 2;
     }
-    .ml-carousel-overlay {
+    .ml-showcase-caption {
         position: absolute;
         left: 18px;
         right: 18px;
-        bottom: 16px;
+        bottom: 14px;
         z-index: 3;
     }
     .ml-cap-stack {
         position: relative;
-        min-height: 48px;
-        margin-bottom: 0.65rem;
+        min-height: 28px;
+        margin-bottom: 0.55rem;
     }
     .ml-cap {
         position: absolute;
@@ -345,31 +406,20 @@ GLOBAL_DESIGN_CSS = """
         right: 0;
         bottom: 0;
         opacity: 0;
-        animation: mlCapAnim 18s infinite ease-in-out;
+        font-size: 0.90rem;
+        font-weight: 600;
+        color: oklch(97.0% 0.006 95.0);
+        animation: mlCapFade 18s infinite ease-in-out;
     }
     .ml-cap.c1 { animation-delay: 0s; }
     .ml-cap.c2 { animation-delay: 6s; }
     .ml-cap.c3 { animation-delay: 12s; }
-    @keyframes mlCapAnim {
-        0%   { opacity: 0; transform: translateY(5px); }
+    @keyframes mlCapFade {
+        0%   { opacity: 0; transform: translateY(4px); }
         6%   { opacity: 1; transform: translateY(0); }
         31%  { opacity: 1; transform: translateY(0); }
-        36%  { opacity: 0; transform: translateY(-3px); }
+        36%  { opacity: 0; }
         100% { opacity: 0; }
-    }
-    .ml-cap-step {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.70rem;
-        font-weight: 600;
-        color: var(--ml-yellow);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-    .ml-cap-title {
-        font-size: 0.96rem;
-        font-weight: 700;
-        color: oklch(97.0% 0.006 95.0);
-        margin-top: 0.14rem;
     }
     .ml-bars {
         display: grid;
@@ -379,7 +429,7 @@ GLOBAL_DESIGN_CSS = """
     .ml-bar-track {
         height: 3px;
         border-radius: 999px;
-        background: oklch(97.0% 0.006 95.0 / 0.24);
+        background: oklch(97.0% 0.006 95.0 / 0.25);
         overflow: hidden;
     }
     .ml-bar-fill {
@@ -387,130 +437,217 @@ GLOBAL_DESIGN_CSS = """
         width: 0%;
         border-radius: 999px;
         background: var(--ml-yellow);
-        animation: mlBarRun 18s infinite linear;
+        animation: mlBarFill 18s infinite linear;
     }
     .ml-bar-fill.b1 { animation-delay: 0s; }
     .ml-bar-fill.b2 { animation-delay: 6s; }
     .ml-bar-fill.b3 { animation-delay: 12s; }
-    @keyframes mlBarRun {
+    @keyframes mlBarFill {
         0%    { width: 0%; opacity: 1; }
         33.3% { width: 100%; opacity: 1; }
-        34%   { width: 100%; opacity: 0.28; }
+        34%   { width: 100%; opacity: 0.25; }
         100%  { width: 0%; opacity: 0; }
     }
 
-    /* Quick-Access Andes Cards (Single-level, crisp hover lift, zero card-in-card) */
-    .ml-section-title {
-        font-size: 1.28rem;
+    /* Authentic Asymmetric Workflow Index Table (Replaces AI Card Grids & Bullets!) */
+    .ml-divider-space {
+        height: 1px;
+        background: var(--border-line);
+        margin: 2.1rem 0 1.8rem 0;
+    }
+    .ml-section-h2 {
+        font-size: 1.38rem;
         font-weight: 700;
-        color: var(--ml-navy);
         letter-spacing: -0.02em;
-        margin: 0.2rem 0 1rem 0;
-    }
-    .ml-module-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-line);
-        border-top: 3px solid var(--ml-yellow);
-        border-radius: 8px;
-        padding: 1.05rem 1rem;
-        height: 100%;
-        box-shadow: 0 1px 3px oklch(23.5% 0.028 265.0 / 0.06);
-        transition: transform 0.2s ease, box-shadow 0.2s ease, border-top-color 0.2s ease;
-    }
-    .ml-module-card:hover {
-        transform: translateY(-3px);
-        border-top-color: var(--ml-blue);
-        box-shadow: 0 8px 20px oklch(28.0% 0.095 268.0 / 0.10);
-    }
-    .ml-module-num {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: var(--ml-blue);
-        margin-bottom: 0.42rem;
-    }
-    .ml-module-title {
-        font-size: 0.94rem;
-        font-weight: 700;
         color: var(--ml-navy);
-        margin-bottom: 0.4rem;
+        margin: 0 0 0.55rem 0;
     }
-    .ml-module-desc {
-        font-size: 0.82rem;
-        line-height: 1.54;
+    .ml-prose {
+        font-size: 0.94rem;
+        line-height: 1.65;
         color: var(--ink-secondary);
+        max-width: 52ch;
     }
-
-    /* Clean Horizontal Specification Strip (No AI Bullets!) */
-    .ml-spec-band {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
+    .ml-workflow-list {
         background: var(--bg-surface);
         border: 1px solid var(--border-line);
         border-radius: 8px;
         overflow: hidden;
-        margin-top: 1.35rem;
-        box-shadow: 0 1px 3px oklch(23.5% 0.028 265.0 / 0.05);
     }
-    .ml-spec-cell {
-        padding: 1.15rem 1.25rem;
-        border-right: 1px solid var(--border-line);
+    .ml-workflow-row {
+        display: grid;
+        grid-template-columns: 195px 1fr;
+        gap: 1rem;
+        padding: 0.92rem 1.15rem;
+        border-bottom: 1px solid var(--border-line);
+        align-items: baseline;
     }
-    .ml-spec-cell:last-child { border-right: none; }
-    .ml-spec-tag {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.70rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--ml-blue);
-        margin-bottom: 0.35rem;
-    }
-    .ml-spec-head {
-        font-size: 0.96rem;
+    .ml-workflow-row:last-child { border-bottom: none; }
+    .ml-wf-name {
+        font-size: 0.90rem;
         font-weight: 700;
         color: var(--ml-navy);
-        margin-bottom: 0.35rem;
     }
-    .ml-spec-copy {
-        font-size: 0.83rem;
-        line-height: 1.55;
+    .ml-wf-desc {
+        font-size: 0.87rem;
+        line-height: 1.52;
         color: var(--ink-secondary);
     }
+    @media (max-width: 720px) {
+        .ml-workflow-row { grid-template-columns: 1fr; gap: 0.25rem; }
+    }
 
-    /* Workspace Header Band (Compact ML Yellow Header) */
-    .ws-ml-header {
-        background: var(--ml-yellow);
-        border: 1px solid oklch(85.0% 0.165 96.0);
+    /* -------------------------------------------------------------------
+       ONE AUTHORED MOTION MOMENT: Mercado Livre Delivery Van Animation
+    ------------------------------------------------------------------- */
+    .ml-delivery-stage {
+        background: var(--bg-surface);
+        border: 1px solid var(--ml-yellow-border);
+        border-radius: 10px;
+        padding: 1.1rem 1.35rem 1.15rem 1.35rem;
+        margin: 0.85rem 0 1.2rem 0;
+        box-shadow: 0 6px 20px oklch(27.5% 0.092 268.0 / 0.09);
+        overflow: hidden;
+    }
+    .ml-delivery-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 0.75rem;
+    }
+    .ml-delivery-headline {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--ml-navy);
+    }
+    .ml-delivery-ioc {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 0.80rem;
+        color: var(--ink-secondary);
+        background: var(--bg-subtle);
+        padding: 0.16rem 0.55rem;
+        border-radius: 4px;
+    }
+    .ml-road-wrap {
+        position: relative;
+        height: 62px;
+        background: linear-gradient(180deg, oklch(96.8% 0.030 98.0) 0%, oklch(96.8% 0.030 98.0) 76%, oklch(88.5% 0.015 260.0) 76%, oklch(88.5% 0.015 260.0) 100%);
+        border: 1px solid var(--border-line);
         border-radius: 8px;
-        padding: 0.95rem 1.25rem;
-        margin-bottom: 1rem;
+        overflow: hidden;
+        margin-bottom: 0.75rem;
+    }
+    .ml-road-dashes {
+        position: absolute;
+        left: 0;
+        right: -120px;
+        bottom: 6px;
+        height: 3px;
+        background-image: repeating-linear-gradient(
+            90deg,
+            oklch(99.2% 0.004 95.0) 0px,
+            oklch(99.2% 0.004 95.0) 18px,
+            transparent 18px,
+            transparent 36px
+        );
+        animation: mlRoadScroll 0.55s linear infinite;
+    }
+    @keyframes mlRoadScroll {
+        from { transform: translateX(0); }
+        to   { transform: translateX(-36px); }
+    }
+    .ml-truck-mover {
+        position: absolute;
+        bottom: 6px;
+        left: 0;
+        transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ml-truck-chassis {
+        animation: mlTruckBounce 0.42s ease-in-out infinite;
+        transform-origin: center;
+    }
+    @keyframes mlTruckBounce {
+        0%, 100% { transform: translateY(0px); }
+        50%      { transform: translateY(-1.6px); }
+    }
+    .ml-wheel-rear {
+        transform-origin: 31px 39px;
+        animation: mlWheelSpin 0.45s linear infinite;
+    }
+    .ml-wheel-front {
+        transform-origin: 73px 39px;
+        animation: mlWheelSpin 0.45s linear infinite;
+    }
+    @keyframes mlWheelSpin {
+        from { transform: rotate(0deg); }
+        to   { transform: rotate(360deg); }
+    }
+    .ml-wind-1, .ml-wind-2, .ml-wind-3 {
+        animation: mlWindPulse 0.55s ease-in-out infinite;
+    }
+    .ml-wind-2 { animation-delay: 0.18s; }
+    .ml-wind-3 { animation-delay: 0.34s; }
+    @keyframes mlWindPulse {
+        0%, 100% { opacity: 0.25; transform: translateX(0); }
+        50%      { opacity: 0.9;  transform: translateX(-3px); }
+    }
+    .ml-delivery-track {
+        height: 6px;
+        background: var(--bg-subtle);
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 0.5rem;
+    }
+    .ml-delivery-fill {
+        height: 100%;
+        background: var(--ml-blue);
+        border-radius: 999px;
+        transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ml-delivery-step-text {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--ink-secondary);
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Compact Arrival Confirmation Bar (after truck delivers the analysis!) */
+    .ml-delivered-bar {
         display: flex;
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 0.6rem;
+        gap: 0.65rem;
+        background: var(--sem-green-bg);
+        border: 1px solid var(--sem-green-border);
+        border-radius: 8px;
+        padding: 0.60rem 1rem;
+        margin: 0.45rem 0 0.95rem 0;
+        font-size: 0.85rem;
+        color: var(--sem-green);
     }
-    .ws-ml-title {
-        font-size: 1.22rem;
-        font-weight: 800;
-        color: var(--ml-navy);
-        letter-spacing: -0.025em;
-        margin: 0;
+    .ml-delivered-left {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        font-weight: 600;
     }
-    .ws-ml-sub {
-        font-size: 0.83rem;
-        font-weight: 500;
-        color: oklch(30.0% 0.055 266.0);
-        margin: 0.15rem 0 0 0;
+    .ml-delivered-time {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        color: oklch(36.0% 0.095 152.0);
     }
 
-    /* Sidebar Structured Status Table (Zero Bullets!) */
+    /* -------------------------------------------------------------------
+       Workspace Surfaces (Clean Full Borders, Zero Side Bars, Zero Nesting)
+    ------------------------------------------------------------------- */
     .sb-status-table {
         border: 1px solid var(--border-line);
         border-radius: 6px;
         overflow: hidden;
-        background: var(--bg-canvas);
+        background: var(--bg-surface);
         margin-bottom: 0.65rem;
     }
     .sb-row {
@@ -519,41 +656,46 @@ GLOBAL_DESIGN_CSS = """
         align-items: center;
         padding: 0.42rem 0.65rem;
         border-bottom: 1px solid var(--border-line);
-        font-size: 0.78rem;
+        font-size: 0.80rem;
     }
     .sb-row:last-child { border-bottom: none; }
     .sb-key {
-        font-weight: 600;
+        font-weight: 500;
         color: var(--ink-primary);
     }
     .sb-val-ok {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.70rem;
+        font-size: 0.75rem;
         font-weight: 600;
         color: var(--sem-green);
         background: var(--sem-green-bg);
-        padding: 0.12rem 0.45rem;
+        padding: 0.10rem 0.48rem;
         border-radius: 4px;
+        font-variant-numeric: tabular-nums;
     }
     .sb-val-muted {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.70rem;
-        font-weight: 600;
+        font-size: 0.75rem;
+        font-weight: 500;
         color: var(--ink-secondary);
         background: var(--bg-subtle);
-        padding: 0.12rem 0.45rem;
+        padding: 0.10rem 0.48rem;
         border-radius: 4px;
+        font-variant-numeric: tabular-nums;
+    }
+    .sb-group-title {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--ink-secondary);
+        margin: 0.85rem 0 0.4rem 0;
     }
 
-    /* Semantic Badges (OKLCH high contrast on light surfaces) */
+    /* Clean Badges (Human UI font, NOT monospace!) */
     .badge {
         display: inline-block;
-        padding: 0.20rem 0.60rem;
+        padding: 0.18rem 0.58rem;
         border-radius: 4px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.71rem;
+        font-family: 'DM Sans', sans-serif;
+        font-size: 0.76rem;
         font-weight: 600;
-        letter-spacing: 0.02em;
         margin-right: 0.35rem;
         margin-bottom: 0.2rem;
         vertical-align: middle;
@@ -561,22 +703,22 @@ GLOBAL_DESIGN_CSS = """
     .badge-success {
         background: var(--sem-green-bg);
         color: var(--sem-green);
-        border: 1px solid oklch(54.0% 0.165 152.0 / 0.30);
+        border: 1px solid var(--sem-green-border);
     }
     .badge-warning {
         background: var(--sem-amber-bg);
         color: var(--sem-amber);
-        border: 1px solid oklch(56.0% 0.155 64.0 / 0.30);
+        border: 1px solid var(--sem-amber-border);
     }
     .badge-danger {
         background: var(--sem-red-bg);
         color: var(--sem-red);
-        border: 1px solid oklch(53.5% 0.205 24.0 / 0.30);
+        border: 1px solid var(--sem-red-border);
     }
     .badge-info {
         background: var(--ml-blue-tint);
         color: var(--ml-navy);
-        border: 1px solid oklch(59.0% 0.195 256.0 / 0.30);
+        border: 1px solid oklch(83.0% 0.070 254.0);
     }
     .badge-neutral {
         background: var(--bg-subtle);
@@ -584,99 +726,99 @@ GLOBAL_DESIGN_CSS = """
         border: 1px solid var(--border-line);
     }
 
-    /* Flat Andes Content Cards */
+    /* Flat Single-Level Content Surfaces (Full border + subtle tint, ZERO one-sided bar) */
     .soc-card {
         background: var(--bg-surface);
         border: 1px solid var(--border-line);
         border-radius: 8px;
         padding: 1rem 1.15rem;
         margin-bottom: 0.85rem;
-        box-shadow: 0 1px 2px oklch(23.5% 0.028 265.0 / 0.05);
-        transition: box-shadow 0.18s ease;
-    }
-    .soc-card:hover {
-        box-shadow: 0 4px 12px oklch(28.0% 0.095 268.0 / 0.08);
+        box-shadow: 0 1px 2px oklch(23.5% 0.026 265.0 / 0.04);
     }
     .soc-card-highlight {
-        background: var(--bg-surface);
-        border: 1px solid oklch(54.0% 0.165 152.0 / 0.40);
-        border-left: 4px solid var(--sem-green);
+        background: var(--sem-green-bg);
+        border: 1px solid var(--sem-green-border);
         border-radius: 8px;
         padding: 1rem 1.2rem;
         margin-bottom: 0.9rem;
-        box-shadow: 0 1px 3px oklch(23.5% 0.028 265.0 / 0.06);
     }
     .soc-card-warn {
-        background: var(--bg-surface);
-        border: 1px solid oklch(56.0% 0.155 64.0 / 0.38);
-        border-left: 4px solid var(--sem-amber);
+        background: var(--sem-amber-bg);
+        border: 1px solid var(--sem-amber-border);
         border-radius: 8px;
         padding: 1rem 1.2rem;
         margin-bottom: 0.9rem;
-        box-shadow: 0 1px 3px oklch(23.5% 0.028 265.0 / 0.06);
     }
     .security-banner {
+        display: flex;
+        align-items: center;
         background: var(--sem-green-bg);
-        border: 1px solid oklch(54.0% 0.165 152.0 / 0.35);
-        border-left: 4px solid var(--sem-green);
+        border: 1px solid var(--sem-green-border);
         border-radius: 6px;
-        padding: 0.68rem 1rem;
-        color: oklch(34.0% 0.105 152.0);
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.79rem;
+        padding: 0.65rem 1rem;
+        color: oklch(34.0% 0.095 152.0);
+        font-size: 0.84rem;
         font-weight: 600;
         margin-bottom: 0.95rem;
     }
-    .kpi-card {
+
+    /* Unified Horizontal Summary Strip (Replaces 5 repetitive KPI boxes) */
+    .ml-summary-strip {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
         background: var(--bg-surface);
         border: 1px solid var(--border-line);
         border-radius: 8px;
-        padding: 0.85rem 1rem;
-        height: 100%;
-        box-shadow: 0 1px 2px oklch(23.5% 0.028 265.0 / 0.05);
-        animation: mlFadeUp 0.42s ease both;
+        overflow: hidden;
+        margin-bottom: 0.85rem;
+        box-shadow: 0 1px 2px oklch(23.5% 0.026 265.0 / 0.05);
     }
-    .kpi-label {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.69rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+    .ml-summary-cell {
+        padding: 0.82rem 0.95rem;
+        border-right: 1px solid var(--border-line);
+    }
+    .ml-summary-cell:last-child { border-right: none; }
+    .ml-sum-lbl {
+        font-size: 0.76rem;
+        font-weight: 500;
         color: var(--ink-muted);
-        margin-bottom: 0.3rem;
+        margin-bottom: 0.25rem;
     }
-    .kpi-val {
-        font-size: 1.06rem;
+    .ml-sum-val {
+        font-size: 1.02rem;
         font-weight: 700;
         color: var(--ml-navy);
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 0.25rem;
         word-break: break-word;
-        margin-bottom: 0.3rem;
     }
+    @media (max-width: 900px) {
+        .ml-summary-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    /* Data & Code Surfaces (Monospace used ONLY for real technical data) */
     .defang-box {
-        font-family: 'JetBrains Mono', monospace;
+        font-family: 'IBM Plex Mono', monospace;
         background: var(--bg-subtle);
         border: 1px solid var(--border-strong);
         border-radius: 6px;
         padding: 0.72rem 0.95rem;
         color: var(--ml-navy);
-        font-size: 0.92rem;
+        font-size: 0.90rem;
         font-weight: 600;
         word-break: break-all;
     }
-
-    /* Dedicated Dark Forensic Hex / ASCII Viewer inside Light Page */
     .hex-viewer {
         background: var(--term-bg);
         border: 1px solid var(--term-border);
         border-radius: 8px;
         padding: 0.95rem 1.05rem;
-        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 0.79rem;
         line-height: 1.62;
         overflow-x: auto;
         white-space: pre;
         color: var(--term-ink);
-        box-shadow: 0 4px 16px oklch(17.5% 0.024 264.0 / 0.16);
     }
     .hex-header {
         color: var(--ml-yellow);
@@ -687,55 +829,39 @@ GLOBAL_DESIGN_CSS = """
         display: flex;
         gap: 1.4rem;
     }
-    .hex-row {
-        display: flex;
-        gap: 1.4rem;
-    }
-    .hex-row:hover {
-        background: oklch(99.0% 0.004 95.0 / 0.06);
-    }
-    .hex-off {
-        color: oklch(64.0% 0.018 260.0);
-        min-width: 72px;
-        user-select: none;
-    }
-    .hex-bytes {
-        min-width: 390px;
-    }
-    .hex-ascii {
-        color: var(--term-ink);
-        border-left: 1px solid var(--term-border);
-        padding-left: 0.9rem;
-        letter-spacing: 0.04em;
-    }
+    .hex-row { display: flex; gap: 1.4rem; }
+    .hex-row:hover { background: oklch(99.0% 0.004 95.0 / 0.06); }
+    .hex-off { color: oklch(64.0% 0.016 260.0); min-width: 72px; user-select: none; }
+    .hex-bytes { min-width: 390px; }
+    .hex-ascii { color: var(--term-ink); border-left: 1px solid var(--term-border); padding-left: 0.9rem; letter-spacing: 0.04em; }
 
     .tag-pill {
         display: inline-block;
-        background: var(--ml-blue-tint);
-        color: var(--ml-navy);
-        border: 1px solid oklch(59.0% 0.195 256.0 / 0.25);
+        background: var(--bg-subtle);
+        color: var(--ink-primary);
+        border: 1px solid var(--border-line);
         border-radius: 4px;
-        padding: 0.12rem 0.5rem;
-        font-size: 0.74rem;
+        padding: 0.14rem 0.52rem;
+        font-size: 0.78rem;
         font-weight: 500;
-        margin: 0.12rem 0.25rem 0.12rem 0;
-        font-family: 'JetBrains Mono', monospace;
+        margin: 0.12rem 0.28rem 0.12rem 0;
     }
-
     .ml-pivot-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
         gap: 0.5rem;
     }
     .ml-pivot-link {
-        display: block;
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
         background: var(--bg-surface);
         border: 1px solid var(--border-line);
         border-radius: 6px;
-        padding: 0.55rem 0.75rem;
+        padding: 0.55rem 0.78rem;
         color: var(--ml-blue) !important;
         font-weight: 600;
-        font-size: 0.83rem;
+        font-size: 0.84rem;
         text-decoration: none !important;
         transition: background-color 0.15s ease, border-color 0.15s ease;
     }
@@ -746,14 +872,14 @@ GLOBAL_DESIGN_CSS = """
 
     .ml-footer {
         margin-top: 2.2rem;
-        padding-top: 1.1rem;
+        padding-top: 1.05rem;
         border-top: 1px solid var(--border-line);
         display: flex;
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
         gap: 0.6rem;
-        font-size: 0.78rem;
+        font-size: 0.80rem;
         color: var(--ink-muted);
     }
 </style>
@@ -766,8 +892,8 @@ LANDING_HIDE_SIDEBAR_CSS = """
         display: none !important;
     }
     .block-container {
-        max-width: 1220px !important;
-        padding-top: 1.2rem !important;
+        max-width: 1180px !important;
+        padding-top: 1.15rem !important;
         padding-bottom: 2.4rem !important;
     }
 </style>
@@ -784,39 +910,69 @@ def _load_image_data_uri(filename: str) -> str:
     return f"data:image/webp;base64,{encoded}"
 
 
+def build_delivery_loader_html(progress_pct: int, step_message: str, ioc_preview: str) -> str:
+    """Render the signature Mercado Livre-style yellow delivery van driving across the track."""
+    pct = max(6, min(92, progress_pct))
+    # Map progress percentage to truck horizontal position along the road (4% to 78%)
+    truck_left = 4 + int((pct / 100.0) * 74)
+    short_ioc = ioc_preview if len(ioc_preview) <= 44 else ioc_preview[:41] + "..."
+    return f"""
+    <div class="ml-delivery-stage">
+        <div class="ml-delivery-top">
+            <div class="ml-delivery-headline">Entregando a análise do indicador...</div>
+            <div class="ml-delivery-ioc">{html.escape(short_ioc)}</div>
+        </div>
+        <div class="ml-road-wrap">
+            <div class="ml-road-dashes"></div>
+            <div class="ml-truck-mover" style="left: {truck_left}%;">
+                {SVG_DELIVERY_TRUCK}
+            </div>
+        </div>
+        <div class="ml-delivery-track">
+            <div class="ml-delivery-fill" style="width: {pct}%;"></div>
+        </div>
+        <div class="ml-delivery-step-text">{pct}% — {html.escape(step_message)}</div>
+    </div>
+    """
+
+
+def build_delivery_complete_html(elapsed_seconds: float, ioc_defanged: str, consensus_status: str) -> str:
+    """Render a subtle arrival confirmation strip after the delivery truck completes the triage."""
+    short_ioc = ioc_defanged if len(ioc_defanged) <= 46 else ioc_defanged[:43] + "..."
+    return f"""
+    <div class="ml-delivered-bar">
+        <div class="ml-delivered-left">
+            {SVG_DELIVERY_TRUCK_MINI}
+            <span>{SVG_CHECK_SM}Análise entregue para <code>{html.escape(short_ioc)}</code> — {html.escape(consensus_status)}</span>
+        </div>
+        <div class="ml-delivered-time">Entregue em {elapsed_seconds:.1f}s</div>
+    </div>
+    """
+
+
 def build_animated_stage_html() -> str:
-    """Return HTML for the 3-photo animated Mercado Livre-styled showcase carousel."""
+    """Return HTML for the 3-photo animated editorial showcase."""
     img1 = _load_image_data_uri("editorial_1_desk.webp")
     img2 = _load_image_data_uri("editorial_2_infra.webp")
     img3 = _load_image_data_uri("editorial_3_silicon.webp")
 
     return f"""
-    <div class="ml-carousel anim-up-2">
+    <div class="ml-showcase">
         <div class="ml-slide s1">
-            <img src="{img1}" alt="Estacao de triagem de ameacas" />
+            <img src="{img1}" alt="Estacao de analise de ameacas" />
         </div>
         <div class="ml-slide s2">
-            <img src="{img2}" alt="Correlacao de infraestrutura e feeds de inteligencia" />
+            <img src="{img2}" alt="Infraestrutura de correlacao de fontes" />
         </div>
         <div class="ml-slide s3">
-            <img src="{img3}" alt="Inspecao estatica de artefatos em memoria" />
+            <img src="{img3}" alt="Inspecao estatica em memoria" />
         </div>
-        <div class="ml-carousel-scrim"></div>
-
-        <div class="ml-carousel-overlay">
+        <div class="ml-showcase-scrim"></div>
+        <div class="ml-showcase-caption">
             <div class="ml-cap-stack">
-                <div class="ml-cap c1">
-                    <div class="ml-cap-step">01 / 03 · Triagem &amp; Defang</div>
-                    <div class="ml-cap-title">Identificação imediata de hashes, domínios, URLs e IPs</div>
-                </div>
-                <div class="ml-cap c2">
-                    <div class="ml-cap-step">02 / 03 · Consenso &amp; Campanhas</div>
-                    <div class="ml-cap-title">Validação em paralelo com regra de consenso (≥ 3 fontes)</div>
-                </div>
-                <div class="ml-cap c3">
-                    <div class="ml-cap-step">03 / 03 · Lab RAM &amp; Entrega SOC</div>
-                    <div class="ml-cap-title">Visualização Hex/ASCII isolada, MITRE ATT&amp;CK e YARA/Splunk</div>
-                </div>
+                <div class="ml-cap c1">Classificação automática de hashes, domínios e URLs com defang seguro</div>
+                <div class="ml-cap c2">Consenso entre fontes independentes e correlação com feeds públicos</div>
+                <div class="ml-cap c3">Visualização Hex/ASCII em memória RAM com exportação YARA e Splunk</div>
             </div>
             <div class="ml-bars">
                 <div class="ml-bar-track"><div class="ml-bar-fill b1"></div></div>
@@ -832,75 +988,71 @@ def render_landing_page(
     on_enter_platform: Callable[[], None],
     on_enter_phexia_sample: Callable[[], None],
     on_search_ioc: Callable[[], None],
+    on_quick_preset: Callable[[str], None],
 ) -> None:
-    """Render the Mercado Livre-inspired interactive landing page for Josi Analyzer Malware Web."""
+    """Render the Mercado Livre-inspired, Impeccable-audited landing page."""
     st.markdown(LANDING_HIDE_SIDEBAR_CSS, unsafe_allow_html=True)
 
-    # Signature Yellow Top Band + Brand Header
+    # Clean Top Yellow Bar — Brand left, simple ownership right (zero chip clutter)
     st.markdown(
         """
-        <div class="ml-top-band anim-up-1">
-            <div class="ml-nav-row">
-                <div class="ml-brand-lockup">
-                    <div class="ml-monogram">JA</div>
-                    <div>
-                        <div class="ml-brand-title">Josi Analyzer Malware Web</div>
-                        <div class="ml-brand-sub">Inteligência de Ameaças &amp; Engenharia de Detecção</div>
-                    </div>
-                </div>
-                <div class="ml-nav-tags">
-                    <span class="ml-nav-chip ml-nav-chip-ok">Pipeline online</span>
-                    <span class="ml-nav-chip">MITRE ATT&amp;CK</span>
-                    <span class="ml-nav-chip">YARA · Splunk SPL · JSON</span>
+        <div class="ml-header-bar">
+            <div class="ml-brand-group">
+                <div class="ml-logo-badge">JA</div>
+                <div>
+                    <div class="ml-site-name">Josi Analyzer Malware Web</div>
+                    <div class="ml-site-note">Análise de ameaças e engenharia de detecção</div>
                 </div>
             </div>
+            <div class="ml-header-right">Por Josi · Acesso público HTTPS</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # Split Hero: Search-First Entry & CTAs (Left) | Animated Editorial Carousel (Right)
-    left_col, right_col = st.columns([1.05, 1.12], gap="large")
+    # Split Hero: Search-First Interaction (Left) | Clean Photo Showcase (Right)
+    left_col, right_col = st.columns([1.05, 1.10], gap="large")
 
     with left_col:
         st.markdown(
             """
-            <div class="anim-up-1">
-                <div class="ml-hero-kicker">Análise CTI ponta a ponta · por Josi</div>
-                <h1 class="ml-hero-h1">
-                    Investigue indicadores e gere detecções prontas para o SOC.
-                </h1>
-                <p class="ml-hero-lead">
-                    Cole um hash SHA-256, MD5, domínio ou URL para normalizar com defang seguro,
-                    validar consenso entre fontes independentes, cruzar campanhas em feeds públicos,
-                    inspecionar binários em Hex/ASCII na memória RAM e exportar YARA, Splunk SPL e JSON.
-                </p>
-            </div>
+            <h1 class="ml-landing-h1">
+                Consulte um hash ou domínio e receba a triagem pronta para o SOC.
+            </h1>
+            <p class="ml-landing-copy">
+                Normalização com defang seguro, validação por consenso entre fontes independentes,
+                correlação de campanhas em feeds públicos, laboratório Hex/ASCII em memória RAM e
+                regras prontas em YARA, Splunk SPL e JSON.
+            </p>
             """,
             unsafe_allow_html=True,
         )
 
-        # Mercado Livre-style Search-First Interactive Bar right on the landing page
+        # Mercado Livre-style central search input right in the hero
         s_in, s_btn = st.columns([3.3, 1.35])
         with s_in:
             st.text_input(
-                "Pesquisar IOC diretamente",
+                "Buscar indicador",
                 key="landing_search_ioc",
-                placeholder="Cole um SHA-256, MD5, domínio ou URL e pressione Enter...",
+                placeholder="Cole um SHA-256, MD5, domínio ou URL...",
                 label_visibility="collapsed",
                 on_change=on_search_ioc,
             )
         with s_btn:
             st.button(
-                "Analisar agora",
+                "Analisar",
                 type="primary",
                 width="stretch",
                 key="landing_search_btn",
                 on_click=on_search_ioc,
             )
 
-        st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
-        cta1, cta2 = st.columns([1, 1.3])
+        st.markdown(
+            "<div class='ml-search-hint'>Pressione Enter para enviar o indicador ou abra um exemplo real abaixo.</div>",
+            unsafe_allow_html=True,
+        )
+
+        cta1, cta2 = st.columns([1, 1.35])
         with cta1:
             st.button(
                 "Abrir plataforma",
@@ -910,7 +1062,7 @@ def render_landing_page(
             )
         with cta2:
             st.button(
-                "Investigar amostra Phexia (macOS)",
+                "Investigar Phexia (macOS)",
                 width="stretch",
                 key="landing_demo_btn",
                 on_click=on_enter_phexia_sample,
@@ -919,63 +1071,58 @@ def render_landing_page(
     with right_col:
         st.markdown(build_animated_stage_html(), unsafe_allow_html=True)
 
-    # Interactive 5-Stage Quick-Access Cards (Andes Horizontal Shelf)
-    st.markdown("<div style='height:1.85rem;'></div>", unsafe_allow_html=True)
-    st.markdown(
-        "<div class='ml-section-title anim-up-2'>Módulos integrados da investigação</div>",
-        unsafe_allow_html=True,
-    )
+    # Asymmetric Editorial Section — Replaces generic 5-card / 3-box AI grids
+    st.markdown("<div class='ml-divider-space'></div>", unsafe_allow_html=True)
+    desc_col, table_col = st.columns([0.85, 1.45], gap="large")
 
-    modules = [
-        ("01", "Triagem & Defang", "Classifica SHA-256, MD5, SHA-1, domínio, URL e IPv4 por Regex, calcula entropia e gera versão defanged segura."),
-        ("02", "Consenso (≥ 3)", "Consulta em paralelo VirusTotal, ThreatFox, URLhaus, OTX, urlscan.io, Team Cymru MHR e baseline CIRCL/NSRL."),
-        ("03", "Campanhas & RSS", "Cruza tags da comunidade com feeds públicos de CTI (BleepingComputer, The Hacker News, ESET e Censys)."),
-        ("04", "Lab Hex / ASCII", "Abre amostras do MalwareBazaar ou uploads locais .zip (senha infected) exclusivamente em memória RAM."),
-        ("05", "MITRE & SOC", "Mapeia táticas MITRE ATT&CK e contramedidas D3FEND, gerando arquivos prontos em YARA, Splunk SPL e JSON."),
-    ]
-    mod_cols = st.columns(5, gap="medium")
-    for col, (num, title, desc) in zip(mod_cols, modules):
-        with col:
-            st.markdown(
-                f"""
-                <div class="ml-module-card anim-up-3">
-                    <div class="ml-module-num">ETAPA {num}</div>
-                    <div class="ml-module-title">{title}</div>
-                    <div class="ml-module-desc">{desc}</div>
+    with desc_col:
+        st.markdown(
+            """
+            <h2 class="ml-section-h2">Como a análise é entregue</h2>
+            <p class="ml-prose">
+                Cada indicador percorre cinco etapas integradas sem gravação de binários em disco
+                e sem execução de código. Quando chaves de API estão configuradas, a consulta alcança
+                histórico completo no VirusTotal, MalwareBazaar, ThreatFox e URLhaus; sem chaves,
+                fontes públicas como urlscan.io, CIRCL NSRL, Team Cymru e feeds RSS continuam operando ao vivo.
+            </p>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with table_col:
+        st.markdown(
+            """
+            <div class="ml-workflow-list">
+                <div class="ml-workflow-row">
+                    <div class="ml-wf-name">Triagem e Defang</div>
+                    <div class="ml-wf-desc">Identifica SHA-256, MD5, SHA-1, domínio, URL ou IPv4 via Regex, calcula entropia e gera representação segura para relatórios.</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
-            )
+                <div class="ml-workflow-row">
+                    <div class="ml-wf-name">Consenso (≥ 3 fontes)</div>
+                    <div class="ml-wf-desc">Consulta fontes em paralelo e promove automaticamente para Validado (Alta Confiança) quando três ou mais fontes independentes reportam o indicador.</div>
+                </div>
+                <div class="ml-workflow-row">
+                    <div class="ml-wf-name">Campanhas e RSS</div>
+                    <div class="ml-wf-desc">Cruza tags da comunidade com feeds públicos de BleepingComputer, The Hacker News, ESET e Censys para confirmar vínculos de campanha.</div>
+                </div>
+                <div class="ml-workflow-row">
+                    <div class="ml-wf-name">Lab Hex / ASCII em RAM</div>
+                    <div class="ml-wf-desc">Abre o .zip do MalwareBazaar (senha infected) ou arquivos enviados localmente apenas em memória, destacando C2s, URLs, comandos e persistência.</div>
+                </div>
+                <div class="ml-workflow-row">
+                    <div class="ml-wf-name">MITRE ATT&amp;CK e SOC</div>
+                    <div class="ml-wf-desc">Mapeia táticas ATT&amp;CK e contramedidas D3FEND, gerando downloads prontos em YARA (.yar), Splunk SPL (.spl) e JSON (.json).</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-    # Single unified specification band (zero card-in-card nesting, zero AI bullets)
     st.markdown(
         """
-        <div class="ml-spec-band anim-up-3">
-            <div class="ml-spec-cell">
-                <div class="ml-spec-tag">Segurança operacional</div>
-                <div class="ml-spec-head">Inspeção estática 100% em memória</div>
-                <div class="ml-spec-copy">
-                    Todo artefato baixado do MalwareBazaar ou enviado via upload é lido em io.BytesIO com limite de 8 MB — sem gravar no disco e sem executar código.
-                </div>
-            </div>
-            <div class="ml-spec-cell">
-                <div class="ml-spec-tag">Cobertura de fontes</div>
-                <div class="ml-spec-head">Telemetria ao vivo com ou sem chaves</div>
-                <div class="ml-spec-copy">
-                    Opera com chaves VirusTotal, abuse.ch e OTX (via Secrets ou sessão temporária) e mantém consultas ao vivo sem chave via urlscan.io, CIRCL NSRL, Cymru e DoH.
-                </div>
-            </div>
-            <div class="ml-spec-cell">
-                <div class="ml-spec-tag">Saída acionável</div>
-                <div class="ml-spec-head">Pronto para compartilhar e aplicar</div>
-                <div class="ml-spec-copy">
-                    Cada investigação produz regras YARA, queries de correlação Splunk SPL e relatório JSON estruturado disponíveis para cópia imediata ou download.
-                </div>
-            </div>
-        </div>
         <div class="ml-footer">
-            <div><b>Josi Analyzer Malware Web</b> · Plataforma de Inteligência de Ameaças e Detecção</div>
-            <div>Análise em RAM · MITRE ATT&amp;CK · YARA · Splunk SPL · JSON</div>
+            <div><strong>Josi Analyzer Malware Web</strong> · Inteligência de Ameaças e Detecção</div>
+            <div>Análise estática em memória · YARA · Splunk SPL · JSON</div>
         </div>
         """,
         unsafe_allow_html=True,

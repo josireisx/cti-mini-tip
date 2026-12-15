@@ -246,15 +246,32 @@ def test_streamlit_ui_smoke_and_demo_buttons():
 
 
 def test_animated_hero_assets_embedded():
-    from core.ui_landing import GLOBAL_DESIGN_CSS, build_animated_stage_html
+    from core.ui_landing import (
+        GLOBAL_DESIGN_CSS,
+        build_animated_stage_html,
+        build_delivery_complete_html,
+        build_delivery_loader_html,
+    )
 
     stage_html = build_animated_stage_html()
     assert stage_html.count("data:image/webp;base64,") == 3
     assert "ml-slide s3" in stage_html
-    assert "mlCarouselFade" in GLOBAL_DESIGN_CSS
+    assert "mlPhotoFade" in GLOBAL_DESIGN_CSS
     assert "oklch(" in GLOBAL_DESIGN_CSS
+    assert "DM Sans" in GLOBAL_DESIGN_CSS
     assert "#000000" not in GLOBAL_DESIGN_CSS
     assert "#ffffff" not in GLOBAL_DESIGN_CSS.lower()
+    assert "border-left: 4px" not in GLOBAL_DESIGN_CSS
+
+    # Verify Mercado Livre yellow delivery truck animation HTML
+    loader_html = build_delivery_loader_html(65, "Consultando fontes", "kys[.]li")
+    assert "ml-truck-svg" in loader_html
+    assert "ml-road-dashes" in loader_html
+    assert "65%" in loader_html
+
+    done_html = build_delivery_complete_html(1.2, "kys[.]li", "VALIDADO (Alta Confiança)")
+    assert "Análise entregue" in done_html
+    assert "1.2s" in done_html
 
 
 def test_case4_in_memory_upload_plain_and_zip():
