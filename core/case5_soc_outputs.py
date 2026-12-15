@@ -260,8 +260,8 @@ def generate_yara_rule(
 
     yara = f'''rule {rule_name} {{
     meta:
-        description = "Regra YARA gerada automaticamente pelo Mini-TIP CTI — Campanha: {_escape_yara_string(campaign.primary_campaign)}"
-        author = "CTI Mini-TIP Triage Pipeline"
+        description = "Regra YARA gerada automaticamente pelo AegisTIP — Campanha: {_escape_yara_string(campaign.primary_campaign)}"
+        author = "AegisTIP Detection Engineering Engine"
         date = "{today}"
         tlp = "{ioc.tlp}"
         consensus_status = "{consensus.status}"
@@ -327,7 +327,7 @@ def generate_splunk_spl(
     )
 
     if is_macos:
-        spl = f'''`comment("Splunk SPL gerado automaticamente pelo Mini-TIP CTI — Campanha: {campaign.primary_campaign}")`
+        spl = f'''`comment("Splunk SPL gerado automaticamente pelo AegisTIP — Campanha: {campaign.primary_campaign}")`
 `comment("Status de Consenso: {consensus.status} ({consensus.confirmed_sources}/{consensus.total_sources_checked} fontes)")`
 
 index=main sourcetype IN ("macos:edr:process", "macos:edr:file", "network:proxy:http", "network:firewall", "dns")
@@ -354,7 +354,7 @@ index=main sourcetype IN ("macos:edr:process", "macos:edr:file", "network:proxy:
 | sort - total_risk_score
 '''
     else:
-        spl = f'''`comment("Splunk SPL gerado automaticamente pelo Mini-TIP CTI — IOC: {ioc.defanged}")`
+        spl = f'''`comment("Splunk SPL gerado automaticamente pelo AegisTIP — IOC: {ioc.defanged}")`
 `comment("Status de Consenso: {consensus.status} ({consensus.confirmed_sources}/{consensus.total_sources_checked} fontes)")`
 
 index=* (

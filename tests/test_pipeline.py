@@ -204,6 +204,14 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
     at.run()
     assert not at.exception
+    # Starts on the animated landing showcase page
+    assert at.session_state["app_view"] == "landing"
+
+    # Click "Acessar Plataforma ->" to enter the CTI workspace
+    enter_btn = [b for b in at.button if "Acessar Plataforma" in b.label][0]
+    enter_btn.click().run()
+    assert not at.exception
+    assert at.session_state["app_view"] == "workspace"
 
     # Switch to offline Demo mode so test is fast & deterministic
     at.sidebar.radio[0].set_value("Demonstração (Offline / Sem APIs)").run()
@@ -229,6 +237,22 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     assert not at.exception
     assert at.session_state["pipeline_result"]["valid"] is True
     assert "EICAR" in at.session_state["pipeline_result"]["campaign"].primary_campaign
+
+    # Navigate back to animated landing page
+    back_btn = [b for b in at.sidebar.button if "Apresentação" in b.label][0]
+    back_btn.click().run()
+    assert not at.exception
+    assert at.session_state["app_view"] == "landing"
+
+
+def test_animated_hero_assets_embedded():
+    from core.ui_landing import GLOBAL_DESIGN_CSS, build_animated_stage_html
+
+    stage_html = build_animated_stage_html()
+    assert stage_html.count("data:image/webp;base64,") == 3
+    assert "stage-slide s3" in stage_html
+    assert "stage-scanline" in stage_html
+    assert "aegisCrossfade" in GLOBAL_DESIGN_CSS
 
 
 def test_case4_in_memory_upload_plain_and_zip():

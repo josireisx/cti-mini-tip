@@ -1,7 +1,8 @@
-"""CTI Mini-TIP — Pipeline Interativo de Triagem de CTI (Cases 1 a 5).
+"""AegisTIP — Plataforma de Cyber Threat Intelligence & Engenharia de Detecção.
 
-Aplicação web pronta para deploy em HTTPS público (Streamlit Community Cloud / Render),
-sem dependência de localhost, com suporte a APIs reais + Modo Demonstração à prova de falhas.
+Aplicação web profissional com apresentação visual animada e pipeline interativo
+em 5 estágios (IOC & Defang, Consenso >= 3, Campanha & RSS, Lab Hex/ASCII em RAM,
+MITRE ATT&CK e exportação YARA / Splunk SPL / JSON).
 """
 
 from __future__ import annotations
@@ -28,197 +29,19 @@ from core.demo_data import (
     PHEXIA_SHA256,
     PHEXIA_TELEGRAM_URL,
 )
+from core.ui_landing import GLOBAL_DESIGN_CSS, render_landing_page
 
 # ---------------------------------------------------------------------------
-# Page Config & Custom Dark SOC/CTI CSS
+# Page Config & Shared AegisTIP Design System
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="CTI Mini-TIP | Pipeline de Triagem em 5 Cases",
+    page_title="AegisTIP | Threat Intelligence & Detection Platform",
     page_icon="🛡️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-CUSTOM_CSS = """
-<style>
-    /* Global SOC dark polish */
-    .stApp {
-        background: radial-gradient(circle at top right, #111D35 0%, #0B111E 45%, #080C16 100%);
-    }
-    .hero-box {
-        background: linear-gradient(135deg, rgba(19, 28, 46, 0.96), rgba(11, 20, 38, 0.96));
-        border: 1px solid rgba(0, 212, 255, 0.25);
-        border-left: 4px solid #00D4FF;
-        border-radius: 12px;
-        padding: 1.1rem 1.4rem;
-        margin-bottom: 1rem;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    }
-    .hero-title {
-        font-size: 1.55rem;
-        font-weight: 700;
-        color: #F1F5F9;
-        margin: 0 0 0.25rem 0;
-        letter-spacing: -0.01em;
-    }
-    .hero-sub {
-        color: #94A3B8;
-        font-size: 0.92rem;
-        margin: 0;
-    }
-    .badge {
-        display: inline-block;
-        padding: 0.22rem 0.65rem;
-        border-radius: 999px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-        margin-right: 0.4rem;
-        margin-bottom: 0.25rem;
-        vertical-align: middle;
-    }
-    .badge-success {
-        background: rgba(16, 185, 129, 0.18);
-        color: #34D399;
-        border: 1px solid rgba(52, 211, 153, 0.45);
-    }
-    .badge-warning {
-        background: rgba(245, 158, 11, 0.18);
-        color: #FBBF24;
-        border: 1px solid rgba(251, 191, 36, 0.45);
-    }
-    .badge-danger {
-        background: rgba(244, 63, 94, 0.18);
-        color: #FB7185;
-        border: 1px solid rgba(251, 113, 133, 0.45);
-    }
-    .badge-info {
-        background: rgba(0, 212, 255, 0.15);
-        color: #38BDF8;
-        border: 1px solid rgba(56, 189, 248, 0.45);
-    }
-    .badge-neutral {
-        background: rgba(148, 163, 184, 0.16);
-        color: #CBD5E1;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-    }
-    .soc-card {
-        background: rgba(19, 28, 46, 0.85);
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        border-radius: 10px;
-        padding: 1rem 1.15rem;
-        margin-bottom: 0.85rem;
-    }
-    .soc-card-highlight {
-        background: rgba(16, 185, 129, 0.08);
-        border: 1px solid rgba(52, 211, 153, 0.45);
-        border-radius: 10px;
-        padding: 1rem 1.2rem;
-        margin-bottom: 0.9rem;
-    }
-    .soc-card-warn {
-        background: rgba(245, 158, 11, 0.08);
-        border: 1px solid rgba(251, 191, 36, 0.45);
-        border-radius: 10px;
-        padding: 1rem 1.2rem;
-        margin-bottom: 0.9rem;
-    }
-    .security-banner {
-        background: linear-gradient(90deg, rgba(16, 185, 129, 0.15), rgba(0, 212, 255, 0.12));
-        border: 1px solid rgba(52, 211, 153, 0.4);
-        border-radius: 8px;
-        padding: 0.7rem 1rem;
-        color: #A7F3D0;
-        font-size: 0.88rem;
-        font-weight: 600;
-        margin-bottom: 1rem;
-    }
-    .kpi-card {
-        background: rgba(19, 28, 46, 0.9);
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        border-radius: 10px;
-        padding: 0.85rem 1rem;
-        height: 100%;
-    }
-    .kpi-label {
-        font-size: 0.74rem;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: #94A3B8;
-        margin-bottom: 0.3rem;
-    }
-    .kpi-val {
-        font-size: 1.15rem;
-        font-weight: 700;
-        color: #F8FAFC;
-        word-break: break-word;
-    }
-    .defang-box {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        background: #070B14;
-        border: 1px solid rgba(0, 212, 255, 0.35);
-        border-radius: 8px;
-        padding: 0.65rem 0.9rem;
-        color: #38BDF8;
-        font-size: 0.95rem;
-        word-break: break-all;
-    }
-    /* Hex / ASCII Viewer */
-    .hex-viewer {
-        background: #060A12;
-        border: 1px solid rgba(56, 189, 248, 0.3);
-        border-radius: 10px;
-        padding: 0.85rem 1rem;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
-        font-size: 0.80rem;
-        line-height: 1.55;
-        overflow-x: auto;
-        white-space: pre;
-    }
-    .hex-header {
-        color: #38BDF8;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-        padding-bottom: 0.4rem;
-        margin-bottom: 0.45rem;
-        font-weight: 700;
-        display: flex;
-        gap: 1.4rem;
-    }
-    .hex-row {
-        display: flex;
-        gap: 1.4rem;
-    }
-    .hex-row:hover {
-        background: rgba(56, 189, 248, 0.06);
-    }
-    .hex-off {
-        color: #64748B;
-        min-width: 72px;
-        user-select: none;
-    }
-    .hex-bytes {
-        min-width: 390px;
-    }
-    .hex-ascii {
-        color: #E2E8F0;
-        border-left: 1px solid rgba(148, 163, 184, 0.2);
-        padding-left: 0.9rem;
-        letter-spacing: 0.04em;
-    }
-    .tag-pill {
-        display: inline-block;
-        background: rgba(56, 189, 248, 0.12);
-        color: #7DD3FC;
-        border: 1px solid rgba(56, 189, 248, 0.3);
-        border-radius: 6px;
-        padding: 0.12rem 0.5rem;
-        font-size: 0.76rem;
-        margin: 0.12rem 0.25rem 0.12rem 0;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-</style>
-"""
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+st.markdown(GLOBAL_DESIGN_CSS, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
@@ -267,6 +90,8 @@ def _run_full_pipeline(raw_ioc: str, force_demo: bool, secrets: AppSecrets) -> d
 
 
 def _init_session_state() -> None:
+    if "app_view" not in st.session_state:
+        st.session_state["app_view"] = "landing"
     if "ioc_input" not in st.session_state:
         st.session_state["ioc_input"] = ""
     if "pipeline_result" not in st.session_state:
@@ -283,8 +108,24 @@ def _init_session_state() -> None:
         st.session_state["session_otx_key"] = ""
 
 
+def _enter_platform() -> None:
+    st.session_state["app_view"] = "workspace"
+
+
+def _enter_platform_with_phexia() -> None:
+    st.session_state["app_view"] = "workspace"
+    st.session_state["ioc_input"] = PHEXIA_SHA256
+    st.session_state["hex_offset"] = 0
+    st.session_state["pending_run_ioc"] = PHEXIA_SHA256
+
+
+def _back_to_landing() -> None:
+    st.session_state["app_view"] = "landing"
+
+
 def _queue_preset_ioc(value: str) -> None:
     """Callback executed before widgets instantiate, avoiding session_state mutation errors."""
+    st.session_state["app_view"] = "workspace"
     st.session_state["ioc_input"] = value
     st.session_state["hex_offset"] = 0
     st.session_state["pending_run_ioc"] = value
@@ -299,6 +140,15 @@ def _queue_enter_submit() -> None:
 
 
 _init_session_state()
+
+# Show animated executive landing page before entering the CTI platform
+if st.session_state["app_view"] == "landing":
+    render_landing_page(
+        on_enter_platform=_enter_platform,
+        on_enter_phexia_case=_enter_platform_with_phexia,
+    )
+    st.stop()
+
 secrets = load_secrets(
     vt_override=st.session_state["session_vt_key"],
     abusech_override=st.session_state["session_abusech_key"],
@@ -310,7 +160,20 @@ secrets = load_secrets(
 # Sidebar — Controls, API Status, Quick Presets & Stepper
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### 🛡️ Painel de Controle CTI")
+    st.markdown(
+        """
+        <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.6rem;">
+            <div class="aegis-logo-mark" style="width:32px;height:32px;font-size:0.95rem;">🛡️</div>
+            <div>
+                <div class="aegis-brand-name" style="font-size:1.1rem;">AegisTIP</div>
+                <div class="aegis-brand-sub" style="font-size:0.65rem;">CTI Workbench v2.0</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.button("← Voltar à Apresentação", width="stretch", on_click=_back_to_landing)
+    st.markdown("---")
     mode_choice = st.radio(
         "Modo de Execução",
         options=[
@@ -427,10 +290,10 @@ with st.sidebar:
 st.markdown(
     """
     <div class="hero-box">
-        <div class="hero-title">🛡️ CTI Mini-TIP — Pipeline de Triagem & Engenharia de Detecção</div>
+        <div class="hero-title">🛡️ AegisTIP — Workbench de Triagem CTI &amp; Engenharia de Detecção</div>
         <p class="hero-sub">
-            Fluxo ponta a ponta em 5 Cases: <b>Ingestão/Defang</b> → <b>Consenso da Comunidade (≥ 3)</b> →
-            <b>Correlação de Campanha (RSS + Comunidade)</b> → <b>Lab Seguro Hex/ASCII em Memória</b> →
+            Pipeline ponta a ponta em 5 estágios: <b>Ingestão/Defang</b> → <b>Consenso Multi-Fonte (≥ 3)</b> →
+            <b>Correlação de Campanha (RSS + Comunidade)</b> → <b>Lab Seguro Hex/ASCII em RAM</b> →
             <b>MITRE ATT&amp;CK &amp; Insumos SOC (YARA / Splunk SPL / JSON)</b>.
         </p>
     </div>
