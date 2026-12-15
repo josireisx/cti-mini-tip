@@ -61,6 +61,105 @@ GENERIC_CAMPAIGN_KB: list[dict] = [
             }
         ],
     },
+    {
+        "campaign_name": "RedLine / Vidar / Raccoon Infostealer MaaS",
+        "threat_actor_ecosystem": "Ecossistema MaaS focado em roubo de credenciais e sessões Windows",
+        "severity": "ALTA",
+        "confidence": "Alta",
+        "summary": (
+            "Infostealers comerciais entregues por malvertising, cracks falsos e phishing, "
+            "visando navegadores Chromium/Firefox, carteiras cripto e clientes VPN/FTP."
+        ),
+        "keywords": ["redline", "vidar", "raccoon", "stealc", "acrstealer"],
+        "references": [
+            {
+                "source": "MalwareBazaar / ThreatFox",
+                "title": "Rastreamento comunitário de famílias Infostealer MaaS",
+                "url": "https://threatfox.abuse.ch/browse/",
+                "published": "2025-2026",
+            }
+        ],
+    },
+    {
+        "campaign_name": "AsyncRAT / Remcos / AgentTesla (Phishing & RAT Campaigns)",
+        "threat_actor_ecosystem": "Campanhas financeiras e de espionagem via anexos maliciosos e loaders .NET",
+        "severity": "ALTA",
+        "confidence": "Alta",
+        "summary": (
+            "Trojans de acesso remoto (RAT) e keyloggers distribuídos via e-mails de phishing "
+            "(faturas, cotações, PDFs/scripts ofuscados) com persistência em Registry Run e tarefas agendadas."
+        ),
+        "keywords": ["asyncrat", "remcos", "agenttesla", "njrat", "xworm", "dcrat", "venomrat"],
+        "references": [
+            {
+                "source": "BleepingComputer / ESET",
+                "title": "Campanhas ativas de RATs comerciais e loaders .NET",
+                "url": "https://www.welivesecurity.com/",
+                "published": "2025-2026",
+            }
+        ],
+    },
+    {
+        "campaign_name": "Mirai / Botnet IoT & Linux DDoS",
+        "threat_actor_ecosystem": "Operadores de botnets DDoS mirando dispositivos Linux/ARM/MIPS",
+        "severity": "ALTA",
+        "confidence": "Alta",
+        "summary": (
+            "Botnet ELF que explora credenciais padrão e CVEs em roteadores/dispositivos IoT "
+            "para recrutamento em ataques DDoS e proxy residencial malicioso."
+        ),
+        "keywords": ["mirai", "gafgyt", "mozi", "hajime", "elf", "botnet"],
+        "references": [
+            {
+                "source": "URLhaus / abuse.ch",
+                "title": "Rastreamento de cargas ELF Mirai / Botnets IoT",
+                "url": "https://urlhaus.abuse.ch/browse/tag/Mirai/",
+                "published": "2025-2026",
+            }
+        ],
+    },
+    {
+        "campaign_name": "Cobalt Strike / Sliver Post-Exploitation Frameworks",
+        "threat_actor_ecosystem": "Operadores de ransomware e grupos de intrusão (C2 pós-exploração)",
+        "severity": "CRÍTICA",
+        "confidence": "Alta",
+        "summary": (
+            "Beacons de comando e controle frequentemente associados a movimentos laterais, "
+            "roubo de credenciais em memória e pré-implantação de ransomware."
+        ),
+        "keywords": ["cobaltstrike", "cobalt strike", "cobalt_strike", "sliver", "metasploit", "beacon"],
+        "references": [
+            {
+                "source": "Censys / ThreatFox",
+                "title": "Rastreamento de infraestrutura C2 Cobalt Strike & Sliver",
+                "url": "https://censys.com/blog/",
+                "published": "2025-2026",
+            }
+        ],
+    },
+    {
+        "campaign_name": "EICAR Standard Anti-Virus Test File (Amostra de Teste Inofensiva)",
+        "threat_actor_ecosystem": "Arquivo padrão internacional da indústria para testar pipelines AV/EDR/TIP",
+        "severity": "INFORMATIVA (TESTE)",
+        "confidence": "Confirmada (Padrão EICAR)",
+        "summary": (
+            "Arquivo de teste padronizado pelo European Institute for Computer Antivirus Research "
+            "(68 bytes). Não é malware real — é usado para validar pipelines de detecção, SIEM e TIP."
+        ),
+        "keywords": [
+            "eicar",
+            "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+            "44d88612fea8a8f36de82e1278abb02f",
+        ],
+        "references": [
+            {
+                "source": "EICAR Official",
+                "title": "Download Anti Malware Testfile — Padrão Internacional EICAR",
+                "url": "https://www.eicar.org/download-anti-malware-testfile/",
+                "published": "Padrão Oficial",
+            }
+        ],
+    },
 ]
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
@@ -259,8 +358,16 @@ def correlate_campaigns(
             kw for kw in adv["keywords"]
             if kw.lower() in token_blob or kw.lower() in ioc.normalized.lower()
         ]
-        # Avoid loose single-keyword false positive on generic KB unless Phexia indicator
-        min_required = 1 if (adv in PHEXIA_CAMPAIGN_ADVISORIES and is_phexia_indicator(ioc.normalized)) else 2
+        high_specificity = {
+            "phexia", "phebot", "phefuckxiabot", "lumma", "lummac2", "lummastealer",
+            "redline", "vidar", "raccoon", "stealc", "asyncrat", "remcos", "agenttesla",
+            "njrat", "xworm", "mirai", "cobaltstrike", "cobalt strike", "sliver",
+            "eicar", "atomicstealer",
+        }
+        has_specific_hit = any(
+            kw.lower() in high_specificity or len(kw) >= 32 for kw in matched_kws
+        )
+        min_required = 1 if (has_specific_hit or (adv in PHEXIA_CAMPAIGN_ADVISORIES and is_phexia_indicator(ioc.normalized))) else 2
         if len(matched_kws) >= min_required:
             refs = list(adv["references"])
             # Enrich with any live RSS articles that matched this campaign

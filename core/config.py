@@ -1,4 +1,4 @@
-"""Configuration loader supporting Streamlit Secrets, environment variables, and .env."""
+"""Configuration loader supporting Streamlit Secrets, session overrides, env vars, and .env."""
 
 from __future__ import annotations
 
@@ -51,14 +51,21 @@ class AppSecrets:
         return bool(self.otx_api_key)
 
 
-def load_secrets() -> AppSecrets:
-    """Return current API keys and timeout settings."""
-    # Support alternative env/secret names gracefully
+def load_secrets(
+    vt_override: str = "",
+    abusech_override: str = "",
+    otx_override: str = "",
+) -> AppSecrets:
+    """Return current API keys (session overrides take precedence over Secrets/env)."""
     abusech_key = (
-        _read_secret("ABUSECH_AUTH_KEY")
+        abusech_override.strip()
+        or _read_secret("ABUSECH_AUTH_KEY")
         or _read_secret("MALWAREBAZAAR_API_KEY")
         or _read_secret("THREATFOX_API_KEY")
     )
+    vt_key = vt_override.strip() or _read_secret("VT_API_KEY")
+    otx_key = otx_override.strip() or _read_secret("OTX_API_KEY")
+
     timeout_raw = _read_secret("HTTP_TIMEOUT_SECONDS", "12")
     try:
         timeout = max(3.0, min(30.0, float(timeout_raw)))
@@ -66,8 +73,8 @@ def load_secrets() -> AppSecrets:
         timeout = 12.0
 
     return AppSecrets(
-        vt_api_key=_read_secret("VT_API_KEY"),
+        vt_api_key=vt_key,
         abusech_auth_key=abusech_key,
-        otx_api_key=_read_secret("OTX_API_KEY"),
+        otx_api_key=otx_key,
         http_timeout=timeout,
     )

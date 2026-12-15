@@ -20,11 +20,12 @@ from core.case2_consensus import CONSENSUS_THRESHOLD, evaluate_consensus
 from core.case3_campaign import correlate_campaigns
 from core.case4_hex_lab import (
     inspect_artifact_in_memory,
+    inspect_uploaded_bytes_in_memory,
     render_hex_ascii_html,
     unzip_in_memory_readonly,
 )
 from core.case5_soc_outputs import generate_soc_artifacts
-from core.config import AppSecrets
+from core.config import AppSecrets, load_secrets
 from core.demo_data import PHEXIA_DOMAIN, PHEXIA_MD5, PHEXIA_SHA256, PHEXIA_TELEGRAM_URL
 
 
@@ -221,4 +222,34 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     assert not at.exception
     assert at.session_state["ioc_input"] == PHEXIA_DOMAIN
     assert at.session_state["pipeline_result"]["ioc"].defanged == "kys[.]li"
+
+    # Click EICAR arbitrary non-Phexia hash preset button
+    eicar_btn = [b for b in at.sidebar.button if "EICAR" in b.label][0]
+    eicar_btn.click().run()
+    assert not at.exception
+    assert at.session_state["pipeline_result"]["valid"] is True
+    assert "EICAR" in at.session_state["pipeline_result"]["campaign"].primary_campaign
+
+
+def test_case4_in_memory_upload_plain_and_zip():
+    buf = io.BytesIO()
+    raw = b"\x4d\x5aMOCK_PE powershell -enc AAA https://evil-c2.xyz/api.php?check=1"
+    with pyzipper.AESZipFile(buf, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as zf:
+        zf.setpassword(b"infected")
+        zf.writestr("dropper.exe", raw)
+
+    res = inspect_uploaded_bytes_in_memory("sample.zip", buf.getvalue(), zip_password="infected")
+    assert res.available is True
+    assert res.metadata["file_name"] == "dropper.exe"
+    assert "Windows PE" in res.binary_magic
+    assert len(res.suspicious_strings) >= 2
+    assert len(res.metadata["sha256_hash"]) == 64
+
+
+def test_session_key_override():
+    sec = load_secrets(vt_override="test_vt", abusech_override="test_ab", otx_override="test_otx")
+    assert sec.vt_api_key == "test_vt"
+    assert sec.abusech_auth_key == "test_ab"
+    assert sec.otx_api_key == "test_otx"
+
 

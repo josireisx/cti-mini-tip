@@ -9,6 +9,7 @@ CRITICAL SECURITY INVARIANTS:
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
 import re
@@ -403,6 +404,21 @@ def inspect_artifact_in_memory(
                 note=msg,
             )
 
+        # Keep non-Phexia live metadata even if get_file failed (e.g., Auth-Key issue)
+        if meta is not None and sample_bytes is None:
+            return ArtifactLabResult(
+                available=False,
+                data_mode="AO VIVO (APENAS METADADOS MALWAREBAZAAR)",
+                security_banner=security_banner,
+                metadata=meta,
+                binary_magic=str(meta.get("file_type_mime") or meta.get("file_type") or "N/D"),
+                buffer_size=int(meta.get("file_size") or 0),
+                raw_bytes=b"",
+                suspicious_strings=[],
+                all_ascii_strings_count=0,
+                note=msg,
+            )
+
     # Fallback to safe synthetic in-memory buffer for Phexia case
     if is_phexia:
         demo_bytes = build_phexia_demo_buffer()
@@ -459,6 +475,60 @@ def inspect_artifact_in_memory(
         all_ascii_strings_count=0,
         note=(
             "Amostra não encontrada no MalwareBazaar ou ABUSECH_AUTH_KEY não configurada. "
-            "Configure ABUSECH_AUTH_KEY em Secrets ou clique em 'Carregar Case Real (Phexia macOS)'."
+            "Adicione ABUSECH_AUTH_KEY (gratuita em auth.abuse.ch) na barra lateral ou faça upload "
+            "seguro em memória do arquivo/.zip (senha infected) logo abaixo."
         ),
+    )
+
+
+def inspect_uploaded_bytes_in_memory(
+    filename: str,
+    uploaded_bytes: bytes,
+    zip_password: str = "infected",
+) -> ArtifactLabResult:
+    """Inspect ANY user-uploaded file or password-protected .zip strictly in RAM (zero disk write)."""
+    security_banner = (
+        "ISOLAMENTO ATIVO (UPLOAD EM MEMÓRIA): Bytes lidos exclusivamente em RAM (io.BytesIO) • "
+        "Nenhum arquivo gravado em disco • Zero execução de código."
+    )
+    payload = uploaded_bytes[:MAX_DECOMPRESSED_BYTES]
+    inner_name = filename
+    note = "Arquivo analisado exclusivamente em memória RAM (somente leitura)."
+
+    if payload.startswith(b"PK\x03\x04") or filename.lower().endswith(".zip"):
+        try:
+            inner_name, payload = unzip_in_memory_readonly(
+                uploaded_bytes,
+                password=zip_password.encode("utf-8") if zip_password else ZIP_PASSWORD,
+            )
+            note = f"Arquivo .zip aberto exclusivamente em RAM (conteúdo interno: '{inner_name}')."
+        except Exception as exc:
+            note = f"Não foi possível descompactar o .zip com a senha informada ({exc}); exibindo bytes brutos do container."
+
+    sha256_h = hashlib.sha256(payload).hexdigest()
+    sha1_h = hashlib.sha1(payload).hexdigest()
+    md5_h = hashlib.md5(payload).hexdigest()
+
+    hits, total_ascii = extract_suspicious_strings(payload)
+    meta = {
+        "file_name": inner_name,
+        "file_size": len(payload),
+        "sha256_hash": sha256_h,
+        "sha1_hash": sha1_h,
+        "md5_hash": md5_h,
+        "file_type": detect_binary_magic(payload),
+        "signature": "Upload Local (Análise Estática em Memória)",
+        "reference_url": f"https://www.virustotal.com/gui/file/{sha256_h}",
+    }
+    return ArtifactLabResult(
+        available=True,
+        data_mode="UPLOAD SEGURO EM MEMÓRIA (RAM)",
+        security_banner=security_banner,
+        metadata=meta,
+        binary_magic=detect_binary_magic(payload),
+        buffer_size=len(payload),
+        raw_bytes=payload,
+        suspicious_strings=hits,
+        all_ascii_strings_count=total_ascii,
+        note=note,
     )

@@ -16,6 +16,7 @@ from core.case4_hex_lab import (
     CATEGORY_COLORS,
     ArtifactLabResult,
     inspect_artifact_in_memory,
+    inspect_uploaded_bytes_in_memory,
     render_hex_ascii_html,
 )
 from core.case5_soc_outputs import SOCArtifactsResult, generate_soc_artifacts
@@ -273,6 +274,12 @@ def _init_session_state() -> None:
         st.session_state["hex_offset"] = 0
     if "pending_run_ioc" not in st.session_state:
         st.session_state["pending_run_ioc"] = None
+    if "session_vt_key" not in st.session_state:
+        st.session_state["session_vt_key"] = ""
+    if "session_abusech_key" not in st.session_state:
+        st.session_state["session_abusech_key"] = ""
+    if "session_otx_key" not in st.session_state:
+        st.session_state["session_otx_key"] = ""
 
 
 def _queue_preset_ioc(value: str) -> None:
@@ -282,8 +289,20 @@ def _queue_preset_ioc(value: str) -> None:
     st.session_state["pending_run_ioc"] = value
 
 
+def _queue_enter_submit() -> None:
+    """Run pipeline automatically when user pastes an IOC and presses Enter."""
+    val = st.session_state.get("ioc_input", "").strip()
+    if val:
+        st.session_state["hex_offset"] = 0
+        st.session_state["pending_run_ioc"] = val
+
+
 _init_session_state()
-secrets = load_secrets()
+secrets = load_secrets(
+    vt_override=st.session_state["session_vt_key"],
+    abusech_override=st.session_state["session_abusech_key"],
+    otx_override=st.session_state["session_otx_key"],
+)
 
 
 # ---------------------------------------------------------------------------
@@ -307,16 +326,31 @@ with st.sidebar:
     force_demo = mode_choice.startswith("Demonstração")
 
     st.markdown("---")
-    st.markdown("#### 🔑 Status das Integrações (Secrets)")
+    st.markdown("#### 🔑 Status das Integrações")
     st.markdown(
-        f"- **VirusTotal v3:** {'🟢 Configurada' if secrets.has_vt else '🟡 Sem chave (Fallback)'}\n"
-        f"- **abuse.ch (TF / UH / MB):** {'🟢 Configurada' if secrets.has_abusech else '🟡 Sem chave (Fallback)'}\n"
-        f"- **AlienVault OTX:** {'🟢 Configurada' if secrets.has_otx else '🟡 Sem chave (Fallback)'}\n"
+        f"- **VirusTotal v3:** {'🟢 Ativa' if secrets.has_vt else '🟡 Sem chave'}\n"
+        f"- **abuse.ch (API Completa):** {'🟢 Ativa' if secrets.has_abusech else '🟡 Feeds Recentes (48h)'}\n"
+        f"- **AlienVault OTX:** {'🟢 Chave ativa' if secrets.has_otx else '🟢 Pública (Sem chave)'}\n"
+        f"- **urlscan · CIRCL · Cymru · DoH:** {'🟡 Pausado (Demo)' if force_demo else '🟢 Ao Vivo (Sem chave)'}\n"
         f"- **Feeds RSS CTI:** {'🟡 Pausado (Demo)' if force_demo else '🟢 Públicos (Sem chave)'}"
     )
 
+    with st.expander("🔐 Inserir Chaves na Sessão (Opcional)", expanded=False):
+        st.caption(
+            "Opcional: cole suas chaves gratuitas para consultas históricas em **qualquer hash/IOC**. "
+            "Ficam apenas na memória desta sessão."
+        )
+        st.text_input("VT_API_KEY (VirusTotal)", key="session_vt_key", type="password", placeholder="Chave VirusTotal v3")
+        st.text_input("ABUSECH_AUTH_KEY (auth.abuse.ch)", key="session_abusech_key", type="password", placeholder="ThreatFox / URLhaus / MalwareBazaar")
+        st.text_input("OTX_API_KEY (AlienVault OTX)", key="session_otx_key", type="password", placeholder="Chave OTX (opcional)")
+        secrets = load_secrets(
+            vt_override=st.session_state["session_vt_key"],
+            abusech_override=st.session_state["session_abusech_key"],
+            otx_override=st.session_state["session_otx_key"],
+        )
+
     st.markdown("---")
-    st.markdown("#### ⚡ Atalhos de Teste (4 Tipos de IOC)")
+    st.markdown("#### ⚡ Atalhos de Teste (IOCs Reais)")
     st.button(
         "🚀 Carregar Case Real (Phexia macOS)",
         width="stretch",
@@ -331,12 +365,21 @@ with st.sidebar:
     with col_p2:
         st.button("Domínio C2", width="stretch", on_click=_queue_preset_ioc, args=(PHEXIA_DOMAIN,))
 
-    st.button(
-        "URL Dead Drop (Telegram)",
-        width="stretch",
-        on_click=_queue_preset_ioc,
-        args=(PHEXIA_TELEGRAM_URL,),
-    )
+    col_p3, col_p4 = st.columns(2)
+    with col_p3:
+        st.button(
+            "URL Dead Drop",
+            width="stretch",
+            on_click=_queue_preset_ioc,
+            args=(PHEXIA_TELEGRAM_URL,),
+        )
+    with col_p4:
+        st.button(
+            "Hash EICAR (Teste)",
+            width="stretch",
+            on_click=_queue_preset_ioc,
+            args=("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",),
+        )
 
     # Pipeline Checklist
     res_sidebar = st.session_state.get("pipeline_result")
@@ -380,8 +423,9 @@ with in_col:
     user_ioc = st.text_input(
         "Cole um IOC (SHA-256, MD5, Domínio ou URL — defanged ou normal):",
         key="ioc_input",
-        placeholder="Ex.: 7a8fc48ce4df4448b91a1e6b66410cca6993ac072cb12860b9cfa6438b25ed8e ou kys[.]li",
+        placeholder="Cole qualquer SHA-256, MD5, Domínio ou URL e aperte Enter (ex.: kys[.]li)",
         label_visibility="collapsed",
+        on_change=_queue_enter_submit,
     )
 with btn_run_col:
     run_clicked = st.button("🔍 Analisar IOC", width="stretch", type="primary")
@@ -449,6 +493,7 @@ soc: SOCArtifactsResult = result["soc"]
 consensus_badge_cls = {
     "success": "badge-success",
     "warning": "badge-warning",
+    "info": "badge-info",
     "neutral": "badge-neutral",
 }.get(consensus.badge_level, "badge-neutral")
 
@@ -588,11 +633,12 @@ with tab2:
                 continue
             src = consensus.sources[row_start + idx]
             with col:
-                verdict_badge = (
-                    "<span class='badge badge-danger'>🚨 REPORTADO</span>"
-                    if src.reported
-                    else "<span class='badge badge-neutral'>⚪ SEM RELATO</span>"
-                )
+                if src.is_benign_baseline:
+                    verdict_badge = "<span class='badge badge-info'>ℹ️ BASELINE / ENRIQUECIMENTO</span>"
+                elif src.reported:
+                    verdict_badge = "<span class='badge badge-danger'>🚨 REPORTADO</span>"
+                else:
+                    verdict_badge = "<span class='badge badge-neutral'>⚪ SEM RELATO</span>"
                 ref_link = (
                     f"<a href='{html.escape(src.reference_url)}' target='_blank' style='color:#38BDF8;text-decoration:none;'>Abrir na fonte ↗</a>"
                     if src.reference_url
@@ -792,6 +838,36 @@ with tab4:
             st.json(lab.metadata)
     else:
         st.warning(lab.note or "Nenhum artefato binário carregado para visualização Hex/ASCII.")
+
+    st.markdown("---")
+    with st.expander("📤 Analisar Qualquer Arquivo ou .zip (senha infected) em Memória RAM", expanded=not lab.available):
+        st.caption(
+            "Suba qualquer artefato suspeito ou `.zip` baixado do MalwareBazaar (até 8 MB). "
+            "Os bytes são lidos **100% em memória** (nunca gravados em disco e nunca executados) "
+            "para inspeção Hex/ASCII e geração automática de regras YARA / Splunk / MITRE ATT&CK."
+        )
+        up_col1, up_col2 = st.columns([3, 1])
+        with up_col1:
+            uploaded_sample = st.file_uploader(
+                "Selecione um arquivo ou .zip protegido por senha:",
+                key="case4_memory_uploader",
+                label_visibility="collapsed",
+            )
+        with up_col2:
+            zip_pwd = st.text_input("Senha do .zip", value="infected", type="password", key="case4_zip_pwd")
+
+        if uploaded_sample is not None:
+            if st.button("🔬 Inspecionar Arquivo em Memória (Atualizar Cases 4 e 5)", type="primary"):
+                uploaded_lab = inspect_uploaded_bytes_in_memory(
+                    filename=uploaded_sample.name,
+                    uploaded_bytes=uploaded_sample.getvalue(),
+                    zip_password=zip_pwd,
+                )
+                updated_soc = generate_soc_artifacts(ioc, consensus, campaign, uploaded_lab)
+                st.session_state["pipeline_result"]["lab"] = uploaded_lab
+                st.session_state["pipeline_result"]["soc"] = updated_soc
+                st.session_state["hex_offset"] = 0
+                st.rerun()
 
 
 # ===========================================================================
