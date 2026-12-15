@@ -1,8 +1,7 @@
-"""AEGIS — Threat Intelligence & Detection Workbench.
+"""Josi Analyzer Malware Web — Plataforma de Inteligência de Ameaças & Engenharia de Detecção.
 
-Plataforma web de triagem CTI em 5 estágios com apresentação editorial animada,
-validação por consenso (>= 3), correlação RSS, visualizador Hex/ASCII 100% em RAM
-e exportação de artefatos para o SOC (YARA, Splunk SPL e JSON).
+Design elaborado segundo os princípios Impeccable (OKLCH, neutros tintados à marca,
+zero bullets padrão de IA) com nuances e interatividade inspiradas no Mercado Livre.
 """
 
 from __future__ import annotations
@@ -32,10 +31,10 @@ from core.demo_data import (
 from core.ui_landing import GLOBAL_DESIGN_CSS, render_landing_page
 
 # ---------------------------------------------------------------------------
-# Page Config & Editorial Design System
+# Page Config & Design System
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="AEGIS | Threat Intelligence & Detection Workbench",
+    page_title="Josi Analyzer Malware Web | CTI & Detecção",
     page_icon="▪",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -50,16 +49,16 @@ st.markdown(GLOBAL_DESIGN_CSS, unsafe_allow_html=True)
 def _mode_badge_html(mode_text: str) -> str:
     upper = mode_text.upper()
     if "AO VIVO" in upper and "DEMO" not in upper and "HÍBRIDO" not in upper:
-        return f"<span class='badge badge-success'>● {html.escape(mode_text)}</span>"
+        return f"<span class='badge badge-success'>{html.escape(mode_text)}</span>"
     if "HÍBRIDO" in upper:
-        return f"<span class='badge badge-info'>● {html.escape(mode_text)}</span>"
+        return f"<span class='badge badge-info'>{html.escape(mode_text)}</span>"
     if "DEMO" in upper or "FALLBACK" in upper:
-        return f"<span class='badge badge-warning'>● {html.escape(mode_text)}</span>"
-    return f"<span class='badge badge-neutral'>○ {html.escape(mode_text)}</span>"
+        return f"<span class='badge badge-warning'>{html.escape(mode_text)}</span>"
+    return f"<span class='badge badge-neutral'>{html.escape(mode_text)}</span>"
 
 
 def _run_full_pipeline(raw_ioc: str, force_demo: bool, secrets: AppSecrets) -> dict:
-    """Execute Cases 1 through 5 sequentially and return the structured triage state."""
+    """Execute all 5 CTI analysis stages sequentially and return the structured triage state."""
     ioc: IOCProfile = classify_and_normalize_ioc(raw_ioc)
     if not ioc.is_valid:
         return {"valid": False, "ioc": ioc}
@@ -89,22 +88,20 @@ def _run_full_pipeline(raw_ioc: str, force_demo: bool, secrets: AppSecrets) -> d
 
 
 def _init_session_state() -> None:
-    if "app_view" not in st.session_state:
-        st.session_state["app_view"] = "landing"
-    if "ioc_input" not in st.session_state:
-        st.session_state["ioc_input"] = ""
-    if "pipeline_result" not in st.session_state:
-        st.session_state["pipeline_result"] = None
-    if "hex_offset" not in st.session_state:
-        st.session_state["hex_offset"] = 0
-    if "pending_run_ioc" not in st.session_state:
-        st.session_state["pending_run_ioc"] = None
-    if "session_vt_key" not in st.session_state:
-        st.session_state["session_vt_key"] = ""
-    if "session_abusech_key" not in st.session_state:
-        st.session_state["session_abusech_key"] = ""
-    if "session_otx_key" not in st.session_state:
-        st.session_state["session_otx_key"] = ""
+    defaults = {
+        "app_view": "landing",
+        "ioc_input": "",
+        "landing_search_ioc": "",
+        "pipeline_result": None,
+        "hex_offset": 0,
+        "pending_run_ioc": None,
+        "session_vt_key": "",
+        "session_abusech_key": "",
+        "session_otx_key": "",
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
 
 
 def _enter_platform() -> None:
@@ -116,6 +113,15 @@ def _enter_platform_with_phexia() -> None:
     st.session_state["ioc_input"] = PHEXIA_SHA256
     st.session_state["hex_offset"] = 0
     st.session_state["pending_run_ioc"] = PHEXIA_SHA256
+
+
+def _enter_from_landing_search() -> None:
+    query = st.session_state.get("landing_search_ioc", "").strip()
+    st.session_state["app_view"] = "workspace"
+    if query:
+        st.session_state["ioc_input"] = query
+        st.session_state["hex_offset"] = 0
+        st.session_state["pending_run_ioc"] = query
 
 
 def _back_to_landing() -> None:
@@ -140,11 +146,12 @@ def _queue_enter_submit() -> None:
 
 _init_session_state()
 
-# Show editorial animated landing page before entering the platform
+# Show Mercado Livre-inspired interactive landing page before entering the workbench
 if st.session_state["app_view"] == "landing":
     render_landing_page(
         on_enter_platform=_enter_platform,
-        on_enter_phexia_case=_enter_platform_with_phexia,
+        on_enter_phexia_sample=_enter_platform_with_phexia,
+        on_search_ioc=_enter_from_landing_search,
     )
     st.stop()
 
@@ -156,52 +163,61 @@ secrets = load_secrets(
 
 
 # ---------------------------------------------------------------------------
-# Sidebar — Controls, Integrations, Presets & Stepper
+# Sidebar — Structured Andes Controls (Zero AI Bullet Lists)
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.markdown(
         """
-        <div style="padding-bottom:0.75rem;margin-bottom:0.75rem;border-bottom:1px solid #232833;">
-            <div style="font-size:1.0rem;font-weight:700;letter-spacing:0.14em;color:#F3F4F6;">AEGIS</div>
-            <div style="font-family:'IBM Plex Mono',monospace;font-size:0.68rem;color:#6B7280;margin-top:0.15rem;">
-                CTI &amp; Detection Workbench
+        <div style="display:flex;align-items:center;gap:0.62rem;padding-bottom:0.85rem;margin-bottom:0.85rem;border-bottom:1px solid var(--border-line);">
+            <div class="ml-monogram" style="width:34px;height:34px;font-size:0.86rem;">JA</div>
+            <div>
+                <div style="font-size:0.95rem;font-weight:800;color:var(--ml-navy);line-height:1.15;">Josi Analyzer</div>
+                <div style="font-size:0.70rem;font-weight:600;color:var(--ink-muted);">Malware Web · CTI</div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.button("← Voltar à apresentação", width="stretch", on_click=_back_to_landing)
+    st.button("Voltar à página inicial", width="stretch", on_click=_back_to_landing)
 
-    st.markdown("---")
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     mode_choice = st.radio(
-        "Modo de operação",
+        "Modo de consulta",
         options=[
             "Híbrido (Ao Vivo + Fallback Auto)",
             "Demonstração (Offline / Sem APIs)",
         ],
         index=0,
         help=(
-            "No modo Híbrido, a ferramenta consulta APIs reais e feeds RSS ao vivo. "
-            "Se alguma chave não estiver configurada ou a API falhar, ativa o fallback automaticamente."
+            "No modo Híbrido, consulta APIs reais e feeds RSS ao vivo. "
+            "Se alguma chave estiver ausente ou indisponível, ativa fallback automático."
         ),
     )
     force_demo = mode_choice.startswith("Demonstração")
 
-    st.markdown("---")
-    st.markdown("##### Integrações")
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div class='kpi-label' style='margin-bottom:0.35rem;'>Status das integrações</div>", unsafe_allow_html=True)
+
+    vt_cls, vt_txt = ("sb-val-ok", "Ativa") if secrets.has_vt else ("sb-val-muted", "Sem chave")
+    ab_cls, ab_txt = ("sb-val-ok", "API Completa") if secrets.has_abusech else ("sb-val-muted", "Feeds 48h")
+    otx_cls, otx_txt = ("sb-val-ok", "Chave ativa") if secrets.has_otx else ("sb-val-ok", "Pública")
+    zk_cls, zk_txt = ("sb-val-muted", "Pausado") if force_demo else ("sb-val-ok", "Ao vivo")
+
     st.markdown(
-        f"- **VirusTotal v3:** {'Ativa' if secrets.has_vt else 'Sem chave'}\n"
-        f"- **abuse.ch (API):** {'Ativa' if secrets.has_abusech else 'Feeds 48h'}\n"
-        f"- **AlienVault OTX:** {'Chave ativa' if secrets.has_otx else 'Pública'}\n"
-        f"- **urlscan · CIRCL · Cymru · DoH:** {'Pausado' if force_demo else 'Ao vivo'}\n"
-        f"- **Feeds RSS CTI:** {'Pausado' if force_demo else 'Ao vivo'}"
+        f"""
+        <div class="sb-status-table">
+            <div class="sb-row"><span class="sb-key">VirusTotal v3</span><span class="{vt_cls}">{vt_txt}</span></div>
+            <div class="sb-row"><span class="sb-key">abuse.ch</span><span class="{ab_cls}">{ab_txt}</span></div>
+            <div class="sb-row"><span class="sb-key">AlienVault OTX</span><span class="{otx_cls}">{otx_txt}</span></div>
+            <div class="sb-row"><span class="sb-key">urlscan · CIRCL · DoH</span><span class="{zk_cls}">{zk_txt}</span></div>
+            <div class="sb-row"><span class="sb-key">Feeds RSS CTI</span><span class="{zk_cls}">{zk_txt}</span></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    with st.expander("Chaves de API na sessão (opcional)", expanded=False):
-        st.caption(
-            "Cole chaves gratuitas para consultas históricas em qualquer IOC. "
-            "Armazenadas apenas na memória desta sessão."
-        )
+    with st.expander("Chaves de API na sessão", expanded=False):
+        st.caption("Opcional: insira chaves gratuitas válidas apenas para esta sessão do navegador.")
         st.text_input("VT_API_KEY (VirusTotal)", key="session_vt_key", type="password", placeholder="Chave VirusTotal v3")
         st.text_input("ABUSECH_AUTH_KEY (auth.abuse.ch)", key="session_abusech_key", type="password", placeholder="ThreatFox / URLhaus / MalwareBazaar")
         st.text_input("OTX_API_KEY (AlienVault OTX)", key="session_otx_key", type="password", placeholder="Chave OTX (opcional)")
@@ -211,10 +227,10 @@ with st.sidebar:
             otx_override=st.session_state["session_otx_key"],
         )
 
-    st.markdown("---")
-    st.markdown("##### Indicadores de referência")
+    st.markdown("<div style='height:0.45rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div class='kpi-label' style='margin-bottom:0.35rem;'>Indicadores de referência</div>", unsafe_allow_html=True)
     st.button(
-        "Case Real: Phexia macOS",
+        "Amostra Real: Phexia (macOS)",
         width="stretch",
         type="primary",
         on_click=_queue_preset_ioc,
@@ -229,12 +245,7 @@ with st.sidebar:
 
     col_p3, col_p4 = st.columns(2)
     with col_p3:
-        st.button(
-            "URL Dead Drop",
-            width="stretch",
-            on_click=_queue_preset_ioc,
-            args=(PHEXIA_TELEGRAM_URL,),
-        )
+        st.button("URL Dead Drop", width="stretch", on_click=_queue_preset_ioc, args=(PHEXIA_TELEGRAM_URL,))
     with col_p4:
         st.button(
             "Hash EICAR",
@@ -260,50 +271,55 @@ with st.sidebar:
                         args=(item["sha256"],),
                     )
             else:
-                st.caption("Liste hashes submetidos hoje no MalwareBazaar para testar o pipeline ao vivo.")
+                st.caption("Liste hashes submetidos hoje no MalwareBazaar para testar todas as etapas ao vivo.")
 
-    # Pipeline Status Summary
+    # Structured Pipeline Progress Table
     res_sidebar = st.session_state.get("pipeline_result")
-    st.markdown("---")
-    st.markdown("##### Estado do pipeline")
     if res_sidebar and res_sidebar.get("valid"):
         c2: ConsensusResult = res_sidebar["consensus"]
         c3: CampaignCorrelationResult = res_sidebar["campaign"]
         c4: ArtifactLabResult = res_sidebar["lab"]
         c5: SOCArtifactsResult = res_sidebar["soc"]
+        st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
+        st.markdown("<div class='kpi-label' style='margin-bottom:0.35rem;'>Resumo da investigação</div>", unsafe_allow_html=True)
         st.markdown(
-            f"**01 · IOC:** {res_sidebar['ioc'].ioc_type}\n\n"
-            f"**02 · Consenso:** {c2.confirmed_sources}/{c2.total_sources_checked} fontes\n\n"
-            f"**03 · Campanhas:** {len(c3.campaigns)} encontrada(s)\n\n"
-            f"**04 · Lab RAM:** {len(c4.suspicious_strings)} string(s)\n\n"
-            f"**05 · SOC:** {len(c5.techniques)} TTPs + YARA/SPL/JSON"
+            f"""
+            <div class="sb-status-table">
+                <div class="sb-row"><span class="sb-key">01 · Triagem</span><span class="sb-val-ok">{html.escape(res_sidebar['ioc'].ioc_type)}</span></div>
+                <div class="sb-row"><span class="sb-key">02 · Consenso</span><span class="sb-val-ok">{c2.confirmed_sources}/{c2.total_sources_checked}</span></div>
+                <div class="sb-row"><span class="sb-key">03 · Campanhas</span><span class="sb-val-ok">{len(c3.campaigns)}</span></div>
+                <div class="sb-row"><span class="sb-key">04 · Strings RAM</span><span class="sb-val-ok">{len(c4.suspicious_strings)}</span></div>
+                <div class="sb-row"><span class="sb-key">05 · TTPs MITRE</span><span class="sb-val-ok">{len(c5.techniques)}</span></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-    else:
-        st.caption("Aguardando ingestão de um IOC.")
 
 
 # ---------------------------------------------------------------------------
-# Workspace Header & IOC Input Bar
+# Workspace Header (Mercado Livre Yellow Band) & Search Bar
 # ---------------------------------------------------------------------------
 st.markdown(
     """
-    <div class="ws-header">
-        <div class="ws-title">Triagem de Indicadores &amp; Engenharia de Detecção</div>
-        <p class="ws-sub">
-            Fluxo integrado: Ingestão e Defang · Consenso multi-fonte (≥ 3) · Correlação RSS ·
-            Inspeção Hex/ASCII em memória · MITRE ATT&amp;CK e exportação SOC.
-        </p>
+    <div class="ws-ml-header anim-up-1">
+        <div>
+            <div class="ws-ml-title">Josi Analyzer Malware Web</div>
+            <p class="ws-ml-sub">
+                Triagem de Indicadores · Consenso Multi-Fonte · Campanhas RSS · Lab Hex/ASCII em RAM · MITRE ATT&amp;CK &amp; SOC
+            </p>
+        </div>
+        <span class="ml-nav-chip">Análise estática segura</span>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-in_col, btn_run_col, btn_demo_col = st.columns([4.6, 1.5, 2.3])
+in_col, btn_run_col, btn_demo_col = st.columns([4.6, 1.45, 2.35])
 with in_col:
     user_ioc = st.text_input(
-        "Cole um IOC (SHA-256, MD5, Domínio ou URL — defanged ou normal):",
+        "Indicador de Comprometimento",
         key="ioc_input",
-        placeholder="Cole SHA-256, MD5, Domínio ou URL e pressione Enter (ex.: kys[.]li)",
+        placeholder="Cole SHA-256, MD5, domínio ou URL e pressione Enter (ex.: kys[.]li)",
         label_visibility="collapsed",
         on_change=_queue_enter_submit,
     )
@@ -311,7 +327,7 @@ with btn_run_col:
     run_clicked = st.button("Analisar IOC", width="stretch", type="primary")
 with btn_demo_col:
     st.button(
-        "Carregar Case Real (Phexia macOS)",
+        "Investigar Phexia (macOS)",
         width="stretch",
         on_click=_queue_preset_ioc,
         args=(PHEXIA_SHA256,),
@@ -319,11 +335,11 @@ with btn_demo_col:
 
 pending_ioc = st.session_state.pop("pending_run_ioc", None)
 if pending_ioc:
-    with st.spinner("Executando pipeline completo (01 a 05)..."):
+    with st.spinner("Executando análise completa nas 5 etapas..."):
         st.session_state["pipeline_result"] = _run_full_pipeline(pending_ioc, force_demo, secrets)
 elif run_clicked:
     st.session_state["hex_offset"] = 0
-    with st.spinner("Consultando fontes em paralelo, feeds RSS e análise estática em memória..."):
+    with st.spinner("Consultando fontes em paralelo, feeds RSS e executando inspeção em memória..."):
         st.session_state["pipeline_result"] = _run_full_pipeline(user_ioc, force_demo, secrets)
 
 
@@ -334,30 +350,30 @@ result = st.session_state.get("pipeline_result")
 
 if result is None:
     st.info(
-        "Insira um **SHA-256, MD5, Domínio ou URL** acima ou clique em "
-        "**Carregar Case Real (Phexia macOS)** para iniciar a análise completa."
+        "Cole qualquer **SHA-256, MD5, domínio ou URL** na barra de busca acima ou clique em "
+        "**Investigar Phexia (macOS)** para percorrer todas as etapas da análise."
     )
-    c1, c2, c3, c4, c5 = st.columns(5)
+    c1, c2, c3, c4, c5 = st.columns(5, gap="medium")
     cards = [
-        ("01", "Ingestão e Defang", "Classificação por Regex (SHA-256, MD5, Domínio, URL) com defang seguro."),
-        ("02", "Consenso ≥ 3", "Consulta paralela em APIs CTI e fontes sem chave. Regra ≥ 3 valida o IOC."),
-        ("03", "Campanha e RSS", "Leitura de BleepingComputer, THN, ESET e Censys cruzada com tags."),
-        ("04", "Lab Hex / ASCII", "MalwareBazaar .zip (infected) ou upload aberto apenas em memória RAM."),
-        ("05", "MITRE e SOC", "Mapeamento ATT&CK / D3FEND com download de YARA, Splunk SPL e JSON."),
+        ("01", "Triagem & Defang", "Classificação automática por Regex (SHA-256, MD5, domínio, URL) e defang seguro."),
+        ("02", "Consenso (≥ 3)", "Consulta paralela em APIs CTI e fontes sem chave com validação automática ≥ 3."),
+        ("03", "Campanhas & RSS", "Cruzamento entre tags da comunidade e feeds públicos de CTI ao vivo."),
+        ("04", "Lab Hex / ASCII", "Download do MalwareBazaar ou upload .zip aberto exclusivamente em RAM."),
+        ("05", "MITRE & SOC", "Mapeamento ATT&CK / D3FEND com download de YARA, Splunk SPL e JSON."),
     ]
     for col, (tag, title, desc) in zip((c1, c2, c3, c4, c5), cards):
         with col:
             st.markdown(
-                f"<div class='ed-stage-card'><div class='ed-stage-num'>{tag}</div>"
-                f"<div class='ed-stage-title'>{title}</div>"
-                f"<div class='ed-stage-desc'>{desc}</div></div>",
+                f"<div class='ml-module-card anim-up-2'><div class='ml-module-num'>ETAPA {tag}</div>"
+                f"<div class='ml-module-title'>{title}</div>"
+                f"<div class='ml-module-desc'>{desc}</div></div>",
                 unsafe_allow_html=True,
             )
     st.stop()
 
 if not result.get("valid"):
     bad_ioc: IOCProfile = result["ioc"]
-    st.error(f"**Estágio 01 — Entrada inválida:** {bad_ioc.validation_message}")
+    st.error(f"**Triagem de IOC — Entrada inválida:** {bad_ioc.validation_message}")
     st.stop()
 
 
@@ -377,12 +393,12 @@ consensus_badge_cls = {
     "neutral": "badge-neutral",
 }.get(consensus.badge_level, "badge-neutral")
 
-k1, k2, k3, k4, k5 = st.columns(5)
+k1, k2, k3, k4, k5 = st.columns(5, gap="small")
 with k1:
     st.markdown(
-        f"<div class='kpi-card'><div class='kpi-label'>01 · Tipo de IOC</div>"
+        f"<div class='kpi-card'><div class='kpi-label'>01 · Indicador</div>"
         f"<div class='kpi-val'>{html.escape(ioc.ioc_type)}</div>"
-        f"<span class='badge badge-neutral'>{html.escape(ioc.tlp)}</span></div>",
+        f"<span class='badge badge-info'>{html.escape(ioc.tlp)}</span></div>",
         unsafe_allow_html=True,
     )
 with k2:
@@ -393,17 +409,17 @@ with k2:
         unsafe_allow_html=True,
     )
 with k3:
-    camp_short = campaign.primary_campaign if len(campaign.primary_campaign) <= 34 else campaign.primary_campaign[:31] + "..."
+    camp_short = campaign.primary_campaign if len(campaign.primary_campaign) <= 32 else campaign.primary_campaign[:29] + "..."
     st.markdown(
         f"<div class='kpi-card'><div class='kpi-label'>03 · Campanha</div>"
-        f"<div class='kpi-val' style='font-size:0.95rem;'>{html.escape(camp_short)}</div>"
+        f"<div class='kpi-val' style='font-size:0.94rem;'>{html.escape(camp_short)}</div>"
         f"{_mode_badge_html(campaign.data_mode)}</div>",
         unsafe_allow_html=True,
     )
 with k4:
     st.markdown(
         f"<div class='kpi-card'><div class='kpi-label'>04 · Lab em Memória</div>"
-        f"<div class='kpi-val'>{len(lab.suspicious_strings)} strings destacadas</div>"
+        f"<div class='kpi-val'>{len(lab.suspicious_strings)} strings suspeitas</div>"
         f"<span class='badge badge-success'>RAM ONLY</span></div>",
         unsafe_allow_html=True,
     )
@@ -418,38 +434,38 @@ with k5:
 st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
-# 5-Stage Tabbed Navigation
+# 5-Stage Interactive Tabs (Renamed without "Case")
 # ---------------------------------------------------------------------------
 tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
-        "01 · IOC & Defang",
-        "02 · Consenso (≥ 3)",
-        "03 · Campanha & RSS",
-        "04 · Lab Hex / ASCII",
-        "05 · MITRE & SOC",
+        "1. Triagem & Defang",
+        "2. Consenso (≥ 3)",
+        "3. Campanhas & RSS",
+        "4. Lab Hex / ASCII",
+        "5. MITRE & SOC",
     ]
 )
 
 
 # ===========================================================================
-# TAB 1 — Estágio 01: Identificação e Normalização de IOC
+# TAB 1 — Triagem & Defang
 # ===========================================================================
 with tab1:
-    st.markdown("#### 01 · Identificação, Normalização e Defang Seguro")
+    st.markdown("#### Triagem, Normalização e Defang Seguro")
     st.markdown(
-        f"<span class='badge badge-success'>{html.escape(ioc.ioc_type)} DETECTADO</span>"
-        f"<span class='badge badge-neutral'>{html.escape(ioc.tlp)}</span>"
+        f"<span class='badge badge-success'>{html.escape(ioc.ioc_type)}</span>"
+        f"<span class='badge badge-info'>{html.escape(ioc.tlp)}</span>"
         f"<span class='badge badge-neutral'>{html.escape(ioc.ingested_at_utc)}</span>",
         unsafe_allow_html=True,
     )
 
-    col_a, col_b = st.columns([3, 2])
+    col_a, col_b = st.columns([3, 2], gap="large")
     with col_a:
-        st.markdown("**Versão Defanged (segura para tickets e relatórios)**")
+        st.markdown("**Versão Defanged (segura para relatórios e chamados)**")
         st.markdown(f"<div class='defang-box'>{html.escape(ioc.defanged)}</div>", unsafe_allow_html=True)
         st.caption("Neutralizada contra cliques acidentais (ex.: `kys[.]li`, `hxxps://...`).")
 
-        st.markdown("**Ficha normalizada**")
+        st.markdown("**Ficha normalizada do indicador**")
         meta_rows = [
             {"Campo": "Tipo Classificado", "Valor": ioc.ioc_type},
             {"Campo": "Entrada Original", "Valor": ioc.raw_input},
@@ -462,21 +478,23 @@ with tab1:
         st.dataframe(meta_rows, width="stretch", hide_index=True)
 
     with col_b:
-        st.markdown("**Pivoting externo**")
-        st.markdown("<div class='soc-card'>", unsafe_allow_html=True)
-        for label, link in ioc.pivot_links.items():
-            st.markdown(f"- [{label} ↗]({link})")
-        st.markdown("</div>", unsafe_allow_html=True)
+        st.markdown("**Pivoting externo rápido**")
+        pivot_links_html = "".join(
+            f"<a class='ml-pivot-link' href='{html.escape(link)}' target='_blank'>{html.escape(label)} ↗</a>"
+            for label, link in ioc.pivot_links.items()
+        )
+        st.markdown(f"<div class='ml-pivot-grid'>{pivot_links_html}</div>", unsafe_allow_html=True)
 
+        st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
         st.markdown("**Copiar IOC Defanged**")
         st.code(ioc.defanged, language="text")
 
 
 # ===========================================================================
-# TAB 2 — Estágio 02: Validação por Consenso da Comunidade (Regra >= 3)
+# TAB 2 — Consenso Multi-Fonte (Regra >= 3)
 # ===========================================================================
 with tab2:
-    st.markdown("#### 02 · Validação por Consenso da Comunidade (Regra ≥ 3 Fontes)")
+    st.markdown("#### Validação por Consenso da Comunidade (Regra ≥ 3 Fontes)")
 
     banner_cls = "soc-card-highlight" if consensus.badge_level == "success" else "soc-card-warn"
     st.markdown(
@@ -486,12 +504,12 @@ with tab2:
         f"<span class='badge {consensus_badge_cls}' style='font-size:0.82rem;'>{html.escape(consensus.status)}</span>"
         f"{_mode_badge_html(consensus.overall_data_mode)}"
         f"</div>"
-        f"<div style='color:#E5E7EB;font-weight:600;font-size:0.88rem;'>"
+        f"<div style='color:var(--ml-navy);font-weight:700;font-size:0.88rem;'>"
         f"Fontes independentes: {consensus.confirmed_sources} / {consensus.total_sources_checked} "
         f"&nbsp;·&nbsp; Relatos somados: {consensus.total_community_reports}"
         f"</div></div>"
-        f"<div style='color:#D1D5DB;font-size:0.85rem;margin-top:0.55rem;'>"
-        f"<b>Regra de negócio:</b> quando <b>≥ {consensus.threshold}</b> fontes independentes reportam o mesmo indicador, "
+        f"<div style='color:var(--ink-secondary);font-size:0.85rem;margin-top:0.55rem;'>"
+        f"<b>Regra de validação:</b> quando <b>≥ {consensus.threshold}</b> fontes independentes reportam o mesmo indicador, "
         f"o status muda automaticamente para <b>VALIDADO (Alta Confiança)</b>."
         f"</div></div>",
         unsafe_allow_html=True,
@@ -505,11 +523,11 @@ with tab2:
 
     if consensus.aggregated_tags:
         tags_html = "".join(f"<span class='tag-pill'>#{html.escape(t)}</span>" for t in consensus.aggregated_tags[:18])
-        st.markdown(f"**Tags agregadas da comunidade**<br>{tags_html}", unsafe_allow_html=True)
+        st.markdown(f"**Tags da comunidade**<br>{tags_html}", unsafe_allow_html=True)
         st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
 
     for row_start in range(0, len(consensus.sources), 2):
-        cols = st.columns(2)
+        cols = st.columns(2, gap="medium")
         for idx, col in enumerate(cols):
             if row_start + idx >= len(consensus.sources):
                 continue
@@ -522,23 +540,23 @@ with tab2:
                 else:
                     verdict_badge = "<span class='badge badge-neutral'>SEM RELATO</span>"
                 ref_link = (
-                    f"<a href='{html.escape(src.reference_url)}' target='_blank' style='color:#D1D5DB;text-decoration:underline;'>Abrir fonte ↗</a>"
+                    f"<a href='{html.escape(src.reference_url)}' target='_blank' style='color:var(--ml-blue);font-weight:600;text-decoration:none;'>Abrir fonte ↗</a>"
                     if src.reference_url
                     else ""
                 )
                 st.markdown(
                     f"<div class='soc-card'>"
                     f"<div style='display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;'>"
-                    f"<span style='font-weight:600;font-size:0.96rem;color:#F3F4F6;'>{html.escape(src.source)}</span>"
+                    f"<span style='font-weight:700;font-size:0.96rem;color:var(--ml-navy);'>{html.escape(src.source)}</span>"
                     f"<div>{verdict_badge}{_mode_badge_html(src.data_mode)}</div>"
                     f"</div>"
-                    f"<div style='font-size:0.81rem;color:#9CA3AF;margin:0.45rem 0;'>"
+                    f"<div style='font-size:0.81rem;color:var(--ink-muted);margin:0.45rem 0;'>"
                     f"<b>Família:</b> {html.escape(src.malware_family)} &nbsp;·&nbsp; "
                     f"<b>Confiança:</b> {html.escape(src.confidence_label)} &nbsp;·&nbsp; "
                     f"<b>1ª obs.:</b> {html.escape(src.first_seen)}"
                     f"</div>"
-                    f"<div style='font-size:0.85rem;color:#E5E7EB;margin-bottom:0.45rem;line-height:1.5;'>{html.escape(src.summary)}</div>"
-                    f"<div style='display:flex;justify-content:space-between;align-items:center;font-size:0.76rem;color:#6B7280;'>"
+                    f"<div style='font-size:0.86rem;color:var(--ink-primary);margin-bottom:0.5rem;line-height:1.52;'>{html.escape(src.summary)}</div>"
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;font-size:0.77rem;color:var(--ink-muted);'>"
                     f"<span>{html.escape(src.note)}</span>{ref_link}"
                     f"</div></div>",
                     unsafe_allow_html=True,
@@ -546,10 +564,10 @@ with tab2:
 
 
 # ===========================================================================
-# TAB 3 — Estágio 03: Identificação e Correlação de Campanha (RSS + Comunidade)
+# TAB 3 — Campanhas & Feeds RSS Públicos
 # ===========================================================================
 with tab3:
-    st.markdown("#### 03 · Correlação de Campanha (Feeds RSS Públicos + Comunidade)")
+    st.markdown("#### Correlação de Campanha (Feeds RSS Públicos + Comunidade)")
     st.markdown(
         f"{_mode_badge_html(campaign.data_mode)}"
         f"<span class='badge badge-neutral'>Feeds RSS online: {campaign.feeds_online}/{campaign.feeds_total}</span>"
@@ -558,14 +576,14 @@ with tab3:
         unsafe_allow_html=True,
     )
 
-    feed_cols = st.columns(len(campaign.feed_statuses))
+    feed_cols = st.columns(len(campaign.feed_statuses), gap="small")
     for col, (fname, fstatus) in zip(feed_cols, campaign.feed_statuses.items()):
         with col:
             is_live = "AO VIVO" in fstatus
             b_cls = "badge-success" if is_live else "badge-warning"
             st.markdown(
                 f"<div class='soc-card' style='padding:0.65rem 0.85rem;'>"
-                f"<div style='font-weight:600;font-size:0.84rem;color:#E5E7EB;'>{html.escape(fname)}</div>"
+                f"<div style='font-weight:700;font-size:0.84rem;color:var(--ml-navy);'>{html.escape(fname)}</div>"
                 f"<span class='badge {b_cls}' style='margin-top:0.3rem;'>{html.escape(fstatus)}</span>"
                 f"</div>",
                 unsafe_allow_html=True,
@@ -578,45 +596,77 @@ with tab3:
             st.markdown(
                 f"<div class='soc-card-highlight'>"
                 f"<div style='display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.4rem;'>"
-                f"<span style='font-size:1.04rem;font-weight:600;color:#F3F4F6;'>{html.escape(camp.campaign_name)}</span>"
+                f"<span style='font-size:1.04rem;font-weight:700;color:var(--ml-navy);'>{html.escape(camp.campaign_name)}</span>"
                 f"<div><span class='badge badge-danger'>Severidade: {html.escape(camp.severity)}</span>"
                 f"<span class='badge badge-neutral'>{html.escape(camp.confidence)}</span>"
                 f"{_mode_badge_html(camp.source_type)}</div></div>"
-                f"<div style='font-size:0.83rem;color:#9CA3AF;margin:0.4rem 0;'><b>Ecossistema / Ator:</b> {html.escape(camp.threat_actor_ecosystem)}</div>"
-                f"<div style='font-size:0.88rem;color:#E5E7EB;margin:0.45rem 0;line-height:1.55;'>{html.escape(camp.summary)}</div>"
-                f"<div style='margin-top:0.45rem;'><span style='font-size:0.78rem;color:#9CA3AF;'>Termos e tags cruzados:</span><br>{kws_html}</div>"
+                f"<div style='font-size:0.83rem;color:var(--ink-secondary);margin:0.4rem 0;'><b>Ecossistema / Ator:</b> {html.escape(camp.threat_actor_ecosystem)}</div>"
+                f"<div style='font-size:0.88rem;color:var(--ink-primary);margin:0.45rem 0;line-height:1.58;'>{html.escape(camp.summary)}</div>"
+                f"<div style='margin-top:0.45rem;'><span style='font-size:0.78rem;color:var(--ink-muted);'>Termos e tags cruzados:</span><br>{kws_html}</div>"
                 f"</div>",
                 unsafe_allow_html=True,
             )
             with st.expander(f"Referências oficiais — {camp.campaign_name}", expanded=True):
-                for ref in camp.references:
-                    st.markdown(
-                        f"- **{ref['source']}** ({ref.get('published', 'N/D')}): "
-                        f"[{ref['title']}]({ref['url']})"
-                    )
+                ref_rows = [
+                    {
+                        "Fonte": ref["source"],
+                        "Publicado": ref.get("published", "N/D"),
+                        "Publicação": ref["title"],
+                        "Link": ref["url"],
+                    }
+                    for ref in camp.references
+                ]
+                st.dataframe(
+                    ref_rows,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={"Link": st.column_config.LinkColumn("Referência", display_text="Abrir ↗")},
+                )
     else:
         st.warning("Nenhuma campanha pública conhecida foi correlacionada automaticamente com as tags atuais.")
 
     if campaign.matched_rss_articles:
-        st.markdown("**Artigos RSS ao vivo com match direto**")
-        for art in campaign.matched_rss_articles:
-            terms = ", ".join(art.matched_terms)
-            st.markdown(
-                f"- **[{art.feed_name}]** [{art.title}]({art.link}) *(match: `{terms}` — {art.published})*"
-            )
+        st.markdown("**Artigos RSS ao vivo com correspondência direta**")
+        matched_rows = [
+            {
+                "Feed": art.feed_name,
+                "Artigo": art.title,
+                "Termos": ", ".join(art.matched_terms),
+                "Link": art.link,
+            }
+            for art in campaign.matched_rss_articles
+        ]
+        st.dataframe(
+            matched_rows,
+            width="stretch",
+            hide_index=True,
+            column_config={"Link": st.column_config.LinkColumn("Abrir", display_text="Ler ↗")},
+        )
 
     if campaign.recent_rss_articles:
-        with st.expander(f"Monitor de feeds RSS ao vivo ({len(campaign.recent_rss_articles)} artigos recentes)", expanded=False):
-            for art in campaign.recent_rss_articles:
-                prefix = "[MATCH]" if art.is_match else "—"
-                st.markdown(f"- {prefix} **[{art.feed_name}]** [{art.title}]({art.link}) — *{art.published}*")
+        with st.expander(f"Monitor de feeds RSS CTI ao vivo ({len(campaign.recent_rss_articles)} artigos recentes)", expanded=False):
+            rss_rows = [
+                {
+                    "Match": "Sim" if art.is_match else "—",
+                    "Feed": art.feed_name,
+                    "Título": art.title,
+                    "Link": art.link,
+                }
+                for art in campaign.recent_rss_articles
+            ]
+            st.dataframe(
+                rss_rows,
+                width="stretch",
+                hide_index=True,
+                column_config={"Link": st.column_config.LinkColumn("Abrir", display_text="Ler ↗")},
+            )
 
 
 # ===========================================================================
-# TAB 4 — Estágio 04: Lab Seguro de Visualização de Artefato (Hex/ASCII em RAM)
+# TAB 4 — Lab Seguro de Visualização de Artefato (Hex / ASCII em RAM)
 # ===========================================================================
 with tab4:
-    st.markdown("#### 04 · Lab Seguro de Visualização de Artefato (MalwareBazaar + Hex / ASCII)")
+    st.markdown("#### Laboratório Seguro de Visualização (MalwareBazaar + Hex / ASCII)")
     st.markdown(f"<div class='security-banner'>{html.escape(lab.security_banner)}</div>", unsafe_allow_html=True)
     st.markdown(_mode_badge_html(lab.data_mode), unsafe_allow_html=True)
 
@@ -631,14 +681,14 @@ with tab4:
 
         st.markdown(
             f"<div class='soc-card' style='padding:0.65rem 1rem;font-size:0.84rem;'>"
-            f"<b>Formato (Magic Bytes):</b> <span style='color:#F3F4F6;font-family:IBM Plex Mono,monospace;'>{html.escape(lab.binary_magic)}</span>"
+            f"<b>Formato (Magic Bytes):</b> <span style='color:var(--ml-navy);font-family:JetBrains Mono,monospace;font-weight:600;'>{html.escape(lab.binary_magic)}</span>"
             + (
                 f" &nbsp;·&nbsp; <b>Assinatura:</b> {html.escape(str(lab.metadata.get('code_signature')))}"
                 if lab.metadata.get("code_signature")
                 else ""
             )
             + (
-                f" &nbsp;·&nbsp; <a href='{html.escape(str(lab.metadata.get('reference_url')))}' target='_blank' style='color:#D1D5DB;text-decoration:underline;'>MalwareBazaar ↗</a>"
+                f" &nbsp;·&nbsp; <a href='{html.escape(str(lab.metadata.get('reference_url')))}' target='_blank' style='color:var(--ml-blue);font-weight:600;text-decoration:none;'>MalwareBazaar ↗</a>"
                 if lab.metadata.get("reference_url")
                 else ""
             )
@@ -646,13 +696,13 @@ with tab4:
             unsafe_allow_html=True,
         )
 
-        # Category color legend
+        # Category color legend for the dark forensic Hex/ASCII panel
         legend_items = []
         for cat, colors in CATEGORY_COLORS.items():
             legend_items.append(
-                f"<span style='display:inline-block;background:{colors['bg']};color:{colors['text']};"
-                f"border:1px solid {colors['border']};border-radius:4px;padding:0.14rem 0.52rem;"
-                f"font-size:0.74rem;margin:0 0.35rem 0.35rem 0;font-family:IBM Plex Mono,monospace;'>{html.escape(cat)}</span>"
+                f"<span style='display:inline-block;background:var(--term-bg);color:{colors['text']};"
+                f"border:1px solid {colors['border']};border-radius:4px;padding:0.16rem 0.56rem;"
+                f"font-size:0.74rem;margin:0 0.35rem 0.4rem 0;font-family:JetBrains Mono,monospace;'>{html.escape(cat)}</span>"
             )
         st.markdown("".join(legend_items), unsafe_allow_html=True)
 
@@ -697,7 +747,7 @@ with tab4:
         )
         st.markdown(hex_html, unsafe_allow_html=True)
 
-        st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
         st.markdown("**Strings suspeitas extraídas (defanged)**")
         if lab.suspicious_strings:
             all_cats = sorted({h.category for h in lab.suspicious_strings})
@@ -724,7 +774,7 @@ with tab4:
         st.caption(
             "Envie qualquer artefato suspeito ou .zip baixado do MalwareBazaar (até 8 MB). "
             "Os bytes são lidos exclusivamente em memória (sem escrita em disco e sem execução) "
-            "para visualização Hex/ASCII e atualização automática do estágio 05."
+            "para visualização Hex/ASCII e atualização automática da etapa MITRE & SOC."
         )
         up_col1, up_col2 = st.columns([3, 1])
         with up_col1:
@@ -751,10 +801,10 @@ with tab4:
 
 
 # ===========================================================================
-# TAB 5 — Estágio 05: Mapeamento MITRE ATT&CK & Insumos para o SOC
+# TAB 5 — MITRE ATT&CK & Insumos para o SOC
 # ===========================================================================
 with tab5:
-    st.markdown("#### 05 · Mapeamento MITRE ATT&CK e Insumos para o SOC")
+    st.markdown("#### Mapeamento MITRE ATT&CK e Insumos para o SOC")
 
     if soc.techniques:
         st.markdown("**Táticas e técnicas mapeadas automaticamente**")
@@ -766,19 +816,22 @@ with tab5:
                 "Confiança": t.confidence,
                 "Evidências Observadas": " | ".join(t.evidence),
                 "Contramedida MITRE D3FEND": t.d3fend_countermeasure,
+                "Documentação": t.mitre_url,
             }
             for t in soc.techniques
         ]
-        st.dataframe(mitre_rows, width="stretch", hide_index=True)
-
-        links_md = " &nbsp;·&nbsp; ".join(f"[**{t.technique_id}** ({t.tactic})]({t.mitre_url})" for t in soc.techniques)
-        st.markdown(f"**Referências MITRE ATT&CK:** {links_md}")
+        st.dataframe(
+            mitre_rows,
+            width="stretch",
+            hide_index=True,
+            column_config={"Documentação": st.column_config.LinkColumn("MITRE", display_text="Abrir ↗")},
+        )
     else:
         st.info("Nenhuma técnica comportamental específica mapeada para este indicador.")
 
     st.markdown("---")
     st.markdown("**Insumos prontos para o SOC (copiar e baixar)**")
-    st.caption("Use o ícone de cópia no canto superior direito de cada bloco ou faça download do arquivo pronto.")
+    st.caption("Use o botão de cópia no canto superior direito de cada bloco ou faça o download do arquivo pronto.")
 
     sub_yara, sub_spl, sub_json = st.tabs(
         [

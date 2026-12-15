@@ -147,7 +147,7 @@ def classify_and_normalize_ioc(raw_input: str) -> IOCProfile:
         metadata = {
             "Algoritmo": "SHA-256 (256 bits / 64 hex chars)",
             "Categoria": "Hash Criptográfico de Artefato",
-            "Suporte Lab Hex/ASCII (Case 4)": "Sim (Download direto via MalwareBazaar)",
+            "Suporte Lab Hex/ASCII": "Sim (Download direto via MalwareBazaar)",
         }
     elif MD5_RE.match(cleaned):
         ioc_type = "MD5"
@@ -155,7 +155,7 @@ def classify_and_normalize_ioc(raw_input: str) -> IOCProfile:
         metadata = {
             "Algoritmo": "MD5 (128 bits / 32 hex chars)",
             "Categoria": "Hash Criptográfico de Artefato",
-            "Suporte Lab Hex/ASCII (Case 4)": "Sim (Resolução para SHA-256 via MalwareBazaar)",
+            "Suporte Lab Hex/ASCII": "Sim (Resolução para SHA-256 via MalwareBazaar)",
         }
     elif SHA1_RE.match(cleaned):
         ioc_type = "SHA-1"
@@ -163,7 +163,7 @@ def classify_and_normalize_ioc(raw_input: str) -> IOCProfile:
         metadata = {
             "Algoritmo": "SHA-1 (160 bits / 40 hex chars)",
             "Categoria": "Hash Criptográfico de Artefato",
-            "Suporte Lab Hex/ASCII (Case 4)": "Sim (Resolução via MalwareBazaar)",
+            "Suporte Lab Hex/ASCII": "Sim (Resolução via MalwareBazaar)",
         }
     elif URL_RE.match(cleaned):
         ioc_type = "URL"

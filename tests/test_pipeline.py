@@ -204,7 +204,7 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
     at.run()
     assert not at.exception
-    # Starts on the editorial animated landing page
+    # Starts on the Mercado Livre-inspired interactive landing page
     assert at.session_state["app_view"] == "landing"
 
     # Click "Abrir plataforma" to enter the CTI workspace
@@ -217,8 +217,8 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     at.sidebar.radio[0].set_value("Demonstração (Offline / Sem APIs)").run()
     assert not at.exception
 
-    # Click main-area "Carregar Case Real (Phexia macOS)" button
-    main_demo_btn = [b for b in at.button if "Carregar Case Real" in b.label][0]
+    # Click main-area "Investigar Phexia (macOS)" button
+    main_demo_btn = [b for b in at.button if "Investigar Phexia" in b.label][0]
     main_demo_btn.click().run()
     assert not at.exception
     assert at.session_state["ioc_input"] == PHEXIA_SHA256
@@ -238,8 +238,8 @@ def test_streamlit_ui_smoke_and_demo_buttons():
     assert at.session_state["pipeline_result"]["valid"] is True
     assert "EICAR" in at.session_state["pipeline_result"]["campaign"].primary_campaign
 
-    # Navigate back to editorial landing page
-    back_btn = [b for b in at.sidebar.button if "apresentação" in b.label.lower()][0]
+    # Navigate back to landing page
+    back_btn = [b for b in at.sidebar.button if "página inicial" in b.label.lower()][0]
     back_btn.click().run()
     assert not at.exception
     assert at.session_state["app_view"] == "landing"
@@ -250,8 +250,11 @@ def test_animated_hero_assets_embedded():
 
     stage_html = build_animated_stage_html()
     assert stage_html.count("data:image/webp;base64,") == 3
-    assert "ed-slide s3" in stage_html
-    assert "edCrossfade" in GLOBAL_DESIGN_CSS
+    assert "ml-slide s3" in stage_html
+    assert "mlCarouselFade" in GLOBAL_DESIGN_CSS
+    assert "oklch(" in GLOBAL_DESIGN_CSS
+    assert "#000000" not in GLOBAL_DESIGN_CSS
+    assert "#ffffff" not in GLOBAL_DESIGN_CSS.lower()
 
 
 def test_case4_in_memory_upload_plain_and_zip():
