@@ -427,3 +427,64 @@ def test_binary_with_zero_suspicious_hits_still_lists_extracted_strings():
     page = build_lab_explorer_html(lab)
     assert "custom_telemetry_worker" in page
     assert "heartbeat_interval_ms" in page
+
+
+def test_pre_exec_ssrf_guard_blocks_internal_targets():
+    from core.pre_exec_inspector import validate_public_url
+
+    blocked = [
+        "http://127.0.0.1/payload.exe",
+        "http://localhost:8501/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/internal.bin",
+        "http://192.168.1.10/setup.exe",
+        "http://metadata.google.internal/computeMetadata/v1/",
+        "file:///etc/passwd",
+        "ftp://example.com/file.zip",
+    ]
+    for url in blocked:
+        ok, reason = validate_public_url(url)
+        assert ok is False, f"Expected SSRF block for {url}"
+        assert reason
+
+
+def test_pre_exec_passive_url_and_mime_mismatch_detection():
+    from core.pre_exec_inspector import analyze_url_passive, evaluate_bytes_pre_execution
+    from core.ui_lab import build_lab_explorer_html
+
+    # Double extension + direct IP + HTTP
+    rep = analyze_url_passive("http://185.220.101.45:8080/fatura.pdf.exe")
+    assert rep.badge_level == "danger"
+    assert "ALTO RISCO" in rep.verdict
+    titles = " | ".join(s.title for s in rep.signals)
+    assert "Dupla extensão" in titles
+    assert "IP" in titles
+
+    # MIME mismatch: server claims image/png, bytes are Windows PE with C2 URL
+    pe_bytes = b"MZ" + b"\x00" * 32 + b"https://evil-dropper.top/api.php?check=1\x00VirtualAllocEx\x00"
+    pre, lab = evaluate_bytes_pre_execution(
+        filename="comprovante.png",
+        payload=pe_bytes,
+        content_type="image/png",
+        source_url="https://cdn-fake.top/comprovante.png",
+        http_status=200,
+    )
+    assert pre.mime_mismatch is True
+    assert pre.badge_level == "danger"
+    assert len(pre.payload_sha256) == 64
+    assert lab.available is True
+    assert len(lab.suspicious_strings) >= 2
+    assert "evil-dropper[.]top" in build_lab_explorer_html(lab)
+
+    # ClickFix HTML detection
+    clickfix_html = b"<!DOCTYPE html><html><body><script>navigator.clipboard.writeText('powershell -enc AAA')</script></body></html>"
+    cf_pre, cf_lab = evaluate_bytes_pre_execution(
+        filename="verify.html",
+        payload=clickfix_html,
+        content_type="text/html; charset=utf-8",
+        source_url="https://captcha-check.top/verify",
+        http_status=200,
+    )
+    assert cf_pre.badge_level == "danger"
+    assert any("ClickFix" in s.title for s in cf_pre.signals)
+    assert cf_lab.available is True

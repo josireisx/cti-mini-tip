@@ -14,6 +14,8 @@ from core.case2_consensus import ConsensusResult
 from core.case3_campaign import CampaignCorrelationResult
 from core.case4_hex_lab import CATEGORY_COLORS, ArtifactLabResult, ExtractedString, SuspiciousStringHit
 from core.case5_soc_outputs import SOCArtifactsResult
+from core.pre_exec_inspector import PreExecutionReport
+from core.ui_landing import status_dot_html
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 LAB_TEMPLATE = ASSETS_DIR / "lab_hex.html"
@@ -128,7 +130,12 @@ def build_lab_explorer_html(lab: ArtifactLabResult, goto: int | None = None) -> 
 
 def _family_name(campaign: CampaignCorrelationResult, lab: ArtifactLabResult) -> str:
     signature = str((lab.metadata or {}).get("signature") or "").strip()
-    if signature and signature.upper() not in {"N/D", "NONE", "NULL"} and not signature.startswith("Upload Local"):
+    if (
+        signature
+        and signature.upper() not in {"N/D", "NONE", "NULL"}
+        and not signature.startswith("Upload Local")
+        and not signature.startswith("Inspeção Pré-Execução")
+    ):
         return signature
     return campaign.primary_campaign if campaign.correlated else "Nenhuma família identificada"
 
@@ -140,6 +147,7 @@ def render_verdict(
     lab: ArtifactLabResult,
     soc: SOCArtifactsResult,
     elapsed_seconds: float,
+    pre_exec: PreExecutionReport | None = None,
 ) -> None:
     """Faixa do topo: o que é, o quanto confiar e os três arquivos para o SOC."""
     st.html(VERDICT_CSS)
@@ -153,6 +161,8 @@ def render_verdict(
         size = f"{lab.buffer_size:,}".replace(",", ".")
         facts.append(f"<span>Arquivo <b>{html.escape(str(lab.metadata.get('file_name') or 'sem nome'))}</b></span>")
         facts.append(f"<span>Em memória <b>{size} bytes</b></span>")
+    if pre_exec is not None:
+        facts.append(f"<span>Pré-execução <b>{html.escape(pre_exec.verdict)}</b></span>")
     facts.append(f"<span>MITRE <b>{len(soc.techniques)} técnicas</b></span>")
     facts.append(f"<span>Analisado em <b>{elapsed_seconds:.1f}".replace(".", ",") + " s</b></span>")
 
@@ -228,3 +238,63 @@ def render_lab_explorer(lab: ArtifactLabResult) -> None:
         import streamlit.components.v1 as components
 
         components.html(page, height=620, scrolling=False)
+
+
+def render_pre_exec_report(pre_exec: PreExecutionReport) -> None:
+    """Renderiza o parecer de segurança pré-execução (URL / download em RAM)."""
+    facts_bits: list[str] = [
+        f"<span>{status_dot_html(pre_exec.verdict, pre_exec.badge_level)}</span>",
+        f"<span>Modo: <strong>{html.escape(pre_exec.mode)}</strong></span>",
+    ]
+    if pre_exec.http_status is not None:
+        facts_bits.append(f"<span>HTTP <strong>{pre_exec.http_status}</strong></span>")
+    if pre_exec.content_type and pre_exec.content_type != "N/D":
+        facts_bits.append(f"<span>Content-Type: <strong>{html.escape(pre_exec.content_type)}</strong></span>")
+    if pre_exec.payload_size > 0:
+        size_fmt = f"{pre_exec.payload_size:,}".replace(",", ".")
+        facts_bits.append(
+            f"<span>Bytes em RAM: <strong>{size_fmt} B</strong> (entropia {pre_exec.payload_entropy:.2f}/8.0)</span>"
+        )
+    if pre_exec.mime_mismatch:
+        facts_bits.append("<span><strong style='color:var(--sem-red);'>MIME falsificado detectado</strong></span>")
+
+    sha_line = ""
+    if pre_exec.payload_sha256:
+        sha_line = (
+            "<div class='lab-line' style='margin-top:0.2rem;'>"
+            f"<span>SHA-256 do conteúdo: <code style='font-family:JetBrains Mono,monospace;font-size:0.8rem;'>"
+            f"{html.escape(pre_exec.payload_sha256)}</code></span></div>"
+        )
+
+    st.html(
+        "<div class='soc-card' style='margin-top:0.8rem;'>"
+        "<div style='font-weight:600;color:var(--ml-navy);margin-bottom:0.35rem;'>"
+        "Avaliação Pré-Execução (URL / Download em RAM)</div>"
+        f"<div class='lab-line'>{''.join(facts_bits)}</div>"
+        f"{sha_line}"
+        "</div>"
+    )
+
+    if pre_exec.fetch_error:
+        st.warning(pre_exec.fetch_error)
+
+    if pre_exec.signals:
+        sev_label = {"high": "Alto", "medium": "Atenção", "info": "Info"}
+        st.dataframe(
+            [
+                {
+                    "Risco": sev_label.get(s.severity, "Info"),
+                    "Indicador Pré-Execução": s.title,
+                    "Detalhes": s.detail,
+                }
+                for s in pre_exec.signals
+            ],
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.caption("Nenhum sinal lexical ou estrutural crítico identificado até o momento.")
+
+    if pre_exec.redirect_chain:
+        st.markdown("**Cadeia de redirecionamentos HTTP observada (defanged)**")
+        st.dataframe(pre_exec.redirect_chain, width="stretch", hide_index=True)

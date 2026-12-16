@@ -30,7 +30,13 @@ from core.demo_data import (
     PHEXIA_SHA256,
     PHEXIA_TELEGRAM_URL,
 )
-from core.ui_lab import render_lab_explorer, render_verdict
+from core.pre_exec_inspector import (
+    PreExecutionReport,
+    analyze_url_passive,
+    evaluate_bytes_pre_execution,
+    fetch_and_inspect_url_in_memory,
+)
+from core.ui_lab import render_lab_explorer, render_pre_exec_report, render_verdict
 from core.ui_landing import (
     GLOBAL_DESIGN_CSS,
     SVG_LINK_EXT,
@@ -121,6 +127,9 @@ def _run_full_pipeline_with_delivery(
         )
     )
     soc: SOCArtifactsResult = generate_soc_artifacts(ioc, consensus, campaign, lab)
+    pre_exec: PreExecutionReport | None = (
+        analyze_url_passive(ioc.normalized) if ioc.ioc_type == "URL" else None
+    )
 
     elapsed = max(0.1, time.perf_counter() - t0)
     loader_slot.empty()
@@ -131,8 +140,132 @@ def _run_full_pipeline_with_delivery(
         "campaign": campaign,
         "lab": lab,
         "soc": soc,
+        "pre_exec": pre_exec,
         "elapsed_seconds": elapsed,
     }
+
+
+def _run_file_pre_exec_pipeline(
+    filename: str,
+    file_bytes: bytes,
+    zip_password: str,
+    secrets: AppSecrets,
+    loader_slot,
+) -> dict:
+    """Evaluate a downloaded file BEFORE execution across all 5 CTI stages strictly in RAM."""
+    t0 = time.perf_counter()
+
+    # Stop 0: Triagem em RAM
+    loader_slot.html(
+        build_delivery_loader_html(
+            0,
+            "Pré-execução — calculando SHA-256, Magic Bytes e entropia 100% em RAM",
+            filename,
+        )
+    )
+    pre_exec, lab = evaluate_bytes_pre_execution(
+        filename=filename,
+        payload=file_bytes,
+        zip_password=zip_password,
+    )
+    ioc: IOCProfile = classify_and_normalize_ioc(pre_exec.payload_sha256)
+
+    # Stop 1: Consenso pelo SHA-256 real do arquivo
+    loader_slot.html(
+        build_delivery_loader_html(
+            1,
+            "Consenso — verificando o SHA-256 do download em fontes independentes (regra ≥ 3)",
+            ioc.defanged,
+        )
+    )
+    consensus: ConsensusResult = evaluate_consensus(ioc, secrets, force_demo=False)
+
+    # Stop 2: Campanha
+    loader_slot.html(
+        build_delivery_loader_html(
+            2,
+            "Campanha — cruzando tags da comunidade com feeds públicos RSS de CTI",
+            ioc.defanged,
+        )
+    )
+    campaign: CampaignCorrelationResult = correlate_campaigns(
+        ioc=ioc,
+        consensus=consensus,
+        timeout=secrets.http_timeout,
+        force_demo=False,
+    )
+
+    # Stop 3: Lab RAM
+    loader_slot.html(
+        build_delivery_loader_html(
+            3,
+            "Lab RAM — indexando strings ASCII e UTF-16LE para visualização Hex segura",
+            filename,
+        )
+    )
+
+    # Stop 4: SOC
+    loader_slot.html(
+        build_delivery_loader_html(
+            4,
+            "SOC — mapeando MITRE ATT&CK e gerando YARA, Splunk SPL e JSON do download",
+            filename,
+        )
+    )
+    soc: SOCArtifactsResult = generate_soc_artifacts(ioc, consensus, campaign, lab)
+
+    elapsed = max(0.1, time.perf_counter() - t0)
+    loader_slot.empty()
+    return {
+        "valid": True,
+        "ioc": ioc,
+        "consensus": consensus,
+        "campaign": campaign,
+        "lab": lab,
+        "soc": soc,
+        "pre_exec": pre_exec,
+        "elapsed_seconds": elapsed,
+    }
+
+
+def _inspect_url_active_and_update(
+    current_result: dict,
+    secrets: AppSecrets,
+) -> dict:
+    """Safely fetch URL content in RAM (SSRF-guarded) and enrich Consensus, Lab, Campaign & SOC."""
+    ioc: IOCProfile = current_result["ioc"]
+    consensus: ConsensusResult = current_result["consensus"]
+    campaign: CampaignCorrelationResult = current_result["campaign"]
+    lab: ArtifactLabResult = current_result["lab"]
+
+    report, fetched_lab = fetch_and_inspect_url_in_memory(
+        ioc.normalized,
+        timeout=max(secrets.http_timeout, 12.0),
+    )
+    updated = dict(current_result)
+    updated["pre_exec"] = report
+
+    if fetched_lab is not None:
+        updated["lab"] = fetched_lab
+        # Also evaluate Consensus for the downloaded file's SHA-256
+        if report.payload_sha256:
+            hash_ioc = classify_and_normalize_ioc(report.payload_sha256)
+            if hash_ioc.is_valid:
+                hash_consensus = evaluate_consensus(hash_ioc, secrets, force_demo=False)
+                if hash_consensus.confirmed_sources > consensus.confirmed_sources:
+                    consensus = hash_consensus
+                    updated["consensus"] = hash_consensus
+                    campaign = correlate_campaigns(
+                        ioc=hash_ioc,
+                        consensus=hash_consensus,
+                        timeout=secrets.http_timeout,
+                        force_demo=False,
+                    )
+                    updated["campaign"] = campaign
+        updated["soc"] = generate_soc_artifacts(ioc, consensus, campaign, fetched_lab)
+    else:
+        updated["lab"] = lab
+    return updated
 
 
 def _init_session_state() -> None:
@@ -251,11 +384,44 @@ with q4:
         args=("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",),
     )
 
+# Discreet Pre-Execution File Check (for downloads before opening/running)
+with st.expander("Avaliar download / arquivo antes de executar (100% em memória RAM)", expanded=False):
+    st.caption(
+        "Recebeu ou baixou um arquivo (.exe, .dmg, .zip, .pdf, .ps1, .sh, .docm — até 8 MB)? "
+        "Envie aqui antes de abrir: o sistema calcula o SHA-256 em RAM, consulta o Consenso (≥ 3), "
+        "abre o Hex/ASCII e gera YARA/SPL/JSON sem nunca gravar em disco nem executar."
+    )
+    pf_c1, pf_c2, pf_c3 = st.columns([3.0, 1.1, 1.3], vertical_alignment="bottom")
+    with pf_c1:
+        top_uploaded = st.file_uploader(
+            "Selecione o arquivo baixado para inspecionar antes de executar:",
+            key="top_pre_exec_uploader",
+            label_visibility="collapsed",
+        )
+    with pf_c2:
+        top_zip_pwd = st.text_input("Senha .zip", value="infected", type="password", key="top_pre_exec_pwd")
+    with pf_c3:
+        run_file_pre_exec = st.button(
+            "Avaliar antes de abrir",
+            key="top_pre_exec_btn",
+            type="primary",
+            width="stretch",
+            disabled=top_uploaded is None,
+        )
+
 # Live 5-stop Mercado Livre yellow delivery truck slot
 delivery_slot = st.empty()
 
 pending_ioc = st.session_state.pop("pending_run_ioc", None)
-if pending_ioc:
+if run_file_pre_exec and top_uploaded is not None:
+    st.session_state["pipeline_result"] = _run_file_pre_exec_pipeline(
+        filename=top_uploaded.name,
+        file_bytes=top_uploaded.getvalue(),
+        zip_password=top_zip_pwd,
+        secrets=secrets,
+        loader_slot=delivery_slot,
+    )
+elif pending_ioc:
     st.session_state["pipeline_result"] = _run_full_pipeline_with_delivery(
         pending_ioc, secrets, delivery_slot
     )
@@ -296,9 +462,10 @@ consensus: ConsensusResult = result["consensus"]
 campaign: CampaignCorrelationResult = result["campaign"]
 lab: ArtifactLabResult = result["lab"]
 soc: SOCArtifactsResult = result["soc"]
+pre_exec: PreExecutionReport | None = result.get("pre_exec")
 elapsed_sec: float = float(result.get("elapsed_seconds") or 0.8)
 
-render_verdict(ioc, consensus, campaign, lab, soc, elapsed_sec)
+render_verdict(ioc, consensus, campaign, lab, soc, elapsed_sec, pre_exec=pre_exec)
 
 # ---------------------------------------------------------------------------
 # 5-Stage Navigation Tabs
@@ -354,6 +521,24 @@ with tab1:
         st.html("<div style='height:0.8rem;'></div>")
         st.markdown("**Copiar IOC Defanged**")
         st.code(ioc.defanged, language="text")
+
+    if pre_exec is not None or ioc.ioc_type == "URL":
+        active_pre_exec = pre_exec or analyze_url_passive(ioc.normalized)
+        render_pre_exec_report(active_pre_exec)
+        if ioc.ioc_type == "URL" and not active_pre_exec.active_fetched:
+            st.caption(
+                "Inspeção ativa sob demanda: baixa os bytes da URL 100% em RAM com proteção SSRF "
+                "(sem gravar em disco, sem executar JS/binário, limite 8 MB), verifica cadeia de redirects, "
+                "MIME falsificado, SHA-256 no Consenso e abre direto no Lab Hex/ASCII."
+            )
+            if st.button(
+                "Baixar e inspecionar conteúdo da URL em RAM (sem executar)",
+                key="tab1_active_url_inspect_btn",
+                type="primary",
+            ):
+                with st.spinner("Inspecionando URL/download em memória RAM com proteção SSRF..."):
+                    st.session_state["pipeline_result"] = _inspect_url_active_and_update(result, secrets)
+                st.rerun()
 
 
 # ===========================================================================
@@ -529,6 +714,8 @@ with tab4:
     )
 
     if lab.available and lab.buffer_size > 0:
+        if pre_exec is not None and pre_exec.active_fetched:
+            render_pre_exec_report(pre_exec)
         render_lab_explorer(lab)
         if lab.note:
             st.caption(lab.note)
@@ -573,6 +760,19 @@ with tab4:
             st.json(lab.metadata)
     else:
         st.warning(lab.note or "Nenhum artefato binário carregado para visualização Hex/ASCII.")
+        if ioc.ioc_type == "URL":
+            st.caption(
+                "Esta entrada é uma URL. Você pode baixar e inspecionar o conteúdo/arquivo dela "
+                "100% em memória RAM (com proteção SSRF e sem executar) para abrir direto no explorador Hex/ASCII."
+            )
+            if st.button(
+                "Baixar e inspecionar conteúdo da URL em RAM (sem executar)",
+                key="tab4_active_url_inspect_btn",
+                type="primary",
+            ):
+                with st.spinner("Baixando conteúdo da URL em memória RAM com proteção SSRF..."):
+                    st.session_state["pipeline_result"] = _inspect_url_active_and_update(result, secrets)
+                st.rerun()
         if lab.metadata and lab.metadata.get("sha256_hash"):
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Arquivo", str(lab.metadata.get("file_name", "N/D")))
@@ -630,14 +830,15 @@ with tab4:
 
         if uploaded_sample is not None:
             if st.button("Inspecionar arquivo em memória", type="primary"):
-                uploaded_lab = inspect_uploaded_bytes_in_memory(
+                uploaded_pre_exec, uploaded_lab = evaluate_bytes_pre_execution(
                     filename=uploaded_sample.name,
-                    uploaded_bytes=uploaded_sample.getvalue(),
+                    payload=uploaded_sample.getvalue(),
                     zip_password=zip_pwd,
                 )
                 updated_soc = generate_soc_artifacts(ioc, consensus, campaign, uploaded_lab)
                 st.session_state["pipeline_result"]["lab"] = uploaded_lab
                 st.session_state["pipeline_result"]["soc"] = updated_soc
+                st.session_state["pipeline_result"]["pre_exec"] = uploaded_pre_exec
                 st.rerun()
 
 
