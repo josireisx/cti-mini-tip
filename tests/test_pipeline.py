@@ -344,3 +344,86 @@ def test_landing_scene_is_self_contained():
         assert f"<h3>{etapa}</h3>" in scene
     assert "prefers-reduced-motion" in scene
     assert ".st-key-stage" in LANDING_STAGE_CSS
+
+
+def test_lab_explorer_escapes_hostile_bytes_and_bounds_large_files():
+    from core.case4_hex_lab import inspect_uploaded_bytes_in_memory
+    from core.ui_lab import MAX_VIEW_BYTES, build_lab_explorer_html, visible_ranges
+
+    hostile = b"MZ" + b"\x00" * 30 + b"http://evil.top/</script><script>alert(1)</script>" + b"\x00" * 20
+    lab = inspect_uploaded_bytes_in_memory("x.bin", hostile, "infected")
+    page = build_lab_explorer_html(lab)
+    assert "__DATA__" not in page
+    assert "alert(1)</script>" not in page
+    assert page.count("</script>") == 2
+
+    big = b"\x00" * 300_000 + b"https://kys.li/get.php?oid=1" + b"\x00" * 300_000
+    lab = inspect_uploaded_bytes_in_memory("big.bin", big, "infected")
+    ranges = visible_ranges(lab.buffer_size, lab.suspicious_strings)
+    assert sum(b - a for a, b in ranges) <= MAX_VIEW_BYTES
+    assert all(any(a <= h.offset and h.offset + h.length <= b for a, b in ranges) for h in lab.suspicious_strings)
+    assert visible_ranges(600_000, [], goto=0x40000)[-1][0] == 0x40000
+
+
+def test_universal_windows_pe_utf16_strings_and_mitre_mapping():
+    from core.case1_ioc import classify_and_normalize_ioc
+    from core.case2_consensus import evaluate_consensus
+    from core.case3_campaign import correlate_campaigns
+    from core.case4_hex_lab import inspect_uploaded_bytes_in_memory
+    from core.case5_soc_outputs import generate_soc_artifacts
+    from core.config import AppSecrets
+    from core.ui_lab import build_lab_explorer_html
+
+    utf16_c2 = "https://185.220.101.45:8443/gate.php".encode("utf-16le")
+    utf16_stealer = "Chrome\\User Data\\Default\\Login Data".encode("utf-16le")
+    pe_payload = (
+        b"MZ"
+        + b"\x00" * 14
+        + b"This program cannot be run in DOS mode\x00"
+        + b"0.0.0.0\x001.0.0.0\x00127.0.0.1\x00"
+        + b"VirtualAllocEx\x00WriteProcessMemory\x00CreateRemoteThread\x00"
+        + b"powershell.exe -EncodedCommand ZQBjAGgAbwA=\x00"
+        + b"schtasks /create /tn Updater\x00"
+        + b"\x00\x00"
+        + utf16_c2
+        + b"\x00\x00"
+        + utf16_stealer
+        + b"\x00\x00"
+    )
+    lab = inspect_uploaded_bytes_in_memory("lumma_sample.exe", pe_payload, "infected")
+    assert lab.available is True
+    assert lab.utf16_strings_count >= 2
+    assert len(lab.extracted_strings) >= 5
+    # UTF-16LE hits detected with exact byte length (2 bytes per char) and defanged
+    utf16_hits = [h for h in lab.suspicious_strings if h.encoding == "UTF-16LE"]
+    assert any("185[.]220[.]101[.]45" in h.defanged_value and h.length == len(utf16_c2) for h in utf16_hits)
+    assert any("Login Data" in h.value for h in utf16_hits)
+    # Version / loopback IPs filtered out
+    assert not any(h.value in {"0.0.0.0", "1.0.0.0", "127.0.0.1"} for h in lab.suspicious_strings)
+
+    ioc = classify_and_normalize_ioc(lab.metadata["sha256_hash"])
+    secrets = AppSecrets(vt_api_key="", abusech_auth_key="", otx_api_key="")
+    consensus = evaluate_consensus(ioc, secrets, force_demo=True)
+    campaign = correlate_campaigns(ioc, consensus, secrets, force_demo=True)
+    soc = generate_soc_artifacts(ioc, consensus, campaign, lab)
+    mitre_ids = {t.technique_id for t in soc.techniques}
+    assert {"T1055", "T1059.001", "T1053.005", "T1555.003"}.issubset(mitre_ids)
+    assert "ascii wide nocase" in soc.yara_rule
+
+    page = build_lab_explorer_html(lab)
+    assert '"strings": [' in page
+    assert '"enc": "UTF-16LE"' in page
+
+
+def test_binary_with_zero_suspicious_hits_still_lists_extracted_strings():
+    from core.case4_hex_lab import inspect_uploaded_bytes_in_memory
+    from core.ui_lab import build_lab_explorer_html
+
+    plain_bin = b"\x7fELF" + b"\x00" * 16 + b"custom_telemetry_worker\x00heartbeat_interval_ms\x00"
+    lab = inspect_uploaded_bytes_in_memory("worker.elf", plain_bin, "infected")
+    assert lab.available is True
+    assert len(lab.suspicious_strings) == 0
+    assert len(lab.extracted_strings) >= 2
+    page = build_lab_explorer_html(lab)
+    assert "custom_telemetry_worker" in page
+    assert "heartbeat_interval_ms" in page

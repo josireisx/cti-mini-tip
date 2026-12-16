@@ -27,3 +27,7 @@ Auditado segundo **Impeccable** (`SKILL.md`, `craft-floor.md`, `typeset.md`, `an
 
 ## Momento Autoral de Movimento (`animate.md` & `delight.md`)
 - **Caminhão Amarelo de Entrega (SVG autoral):** percorre as 4 etapas reais do pipeline (*Coletando IOC → Consultando Comunidade → Inspecionando Artefato → Em rota de entrega*) sem atrasos artificiais e, ao finalizar, estaciona entregando o dossiê lacrado com transição suave para os resultados (respeitando `prefers-reduced-motion`).
+
+## Tela de análise
+- **Faixa do veredito (`core/ui_lab.py`):** família, consenso, aviso de dados de demonstração e downloads YARA/SPL/JSON no topo, com a van-laboratório (`assets/van_laboratorio.webp`, gerada no Higgsfield).
+- **Explorador Hex (`assets/lab_hex.html`):** strings à esquerda, bytes à direita, categorias como filtro. Conteúdo do arquivo é hostil: entra por JSON escapado e `textContent`, nunca como HTML. Acima de 32 KB, mostra o começo e o entorno de cada achado.

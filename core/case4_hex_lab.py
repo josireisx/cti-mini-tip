@@ -69,46 +69,101 @@ CATEGORY_COLORS: dict[str, dict[str, str]] = {
     },
 }
 
-# Ordered regex rules for automatic suspicious string highlighting
+# Ordered multi-OS regex rules (macOS, Windows PE/.NET, Linux ELF, Scripts, C2)
 _SUSPICIOUS_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "Dead Drop / URL",
         re.compile(
-            r"(?:https?://[^\s'\"<>]+|t\.me/[A-Za-z0-9_]+|steamcommunity\.com/id/[A-Za-z0-9_-]+|api\.telegram\.org[^\s'\"]*)",
+            r"(?:(?:https?|ftp|wss?)://[^\s'\"<>\\]{4,180}"
+            r"|t\.me/[A-Za-z0-9_]{3,64}"
+            r"|steamcommunity\.com/id/[A-Za-z0-9_-]{3,64}"
+            r"|api\.telegram\.org[^\s'\"<>]{0,120}"
+            r"|discord(?:app)?\.com/api/webhooks/[^\s'\"<>]{8,140}"
+            r"|pastebin\.com/(?:raw/)?[A-Za-z0-9]{4,32}"
+            r"|raw\.githubusercontent\.com/[^\s'\"<>]{6,140})",
             re.IGNORECASE,
         ),
     ),
     (
         "Domínio / Endpoint C2",
         re.compile(
-            r"(?:kys\.li[^\s'\"]*|/api\.php\?[^\s'\"]*|/get\.php\?[^\s'\"]*|BuildTXD(?:=[A-Fa-f0-9]+)?|\b(?:[a-z0-9-]+\.)+(?:li|ru|su|top|xyz|tk|onion|cc)\b)",
+            r"(?:kys\.li[^\s'\"<>]*"
+            r"|/(?:api|get|gate|panel|bot|upload|download|check)\.php(?:\?[^\s'\"<>]{1,80})?"
+            r"|BuildTXD(?:=[A-Fa-f0-9]+)?"
+            r"|\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:li|ru|su|top|xyz|tk|onion|cc|pw|shop|live|club|online|site|buzz|cfd|icu|vip|sbs|click|duckdns\.org|trycloudflare\.com|ngrok\.io)\b"
+            r"|\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?::\d{2,5})?\b)",
             re.IGNORECASE,
         ),
     ),
     (
         "Shell / AppleScript / Evasão",
         re.compile(
-            r"(?:killall\s+Terminal|curl\s+[^\x00]+?osascript|osascript\b[^\x00]*|launchctl\s+(?:load|bootstrap)\b[^\x00]*|xattr\s+-d\s+com\.apple\.quarantine[^\x00]*|security\s+find-generic-password|sh\s+-c\s+[^\x00]+|powershell(?:\.exe)?\s+[^\x00]+|chmod\s+\+x\s+[^\x00]+)",
+            r"(?:killall\s+Terminal"
+            r"|curl\s+[^\x00]{1,120}?osascript"
+            r"|osascript\b[^\x00]{0,100}"
+            r"|launchctl\s+(?:load|bootstrap)\b[^\x00]{0,80}"
+            r"|xattr\s+-d\s+com\.apple\.quarantine[^\x00]{0,80}"
+            r"|security\s+find-generic-password"
+            r"|sh\s+-c\s+[^\x00]{1,120}"
+            r"|/bin/(?:ba)?sh\b[^\x00]{0,80}"
+            r"|chmod\s+\+x\s+[^\x00]{1,80}"
+            r"|(?:curl|wget)\s+(?:-[A-Za-z]+\s+){0,4}https?://[^\s'\"<>]{4,120}"
+            r"|powershell(?:\.exe)?\s+[^\x00]{1,140}"
+            r"|cmd(?:\.exe)?\s+/[ck]\s+[^\x00]{1,140}"
+            r"|\b(?:mshta|wscript|cscript|rundll32|regsvr32|certutil|bitsadmin|schtasks|vssadmin|bcdedit|wmic|netsh)(?:\.exe)?\b[^\x00]{0,90}"
+            r"|\b(?:Invoke-Expression|FromBase64String|DownloadString|DownloadFile|-EncodedCommand)\b"
+            r"|\b(?:VirtualAllocEx?|VirtualProtect|WriteProcessMemory|CreateRemoteThread|NtUnmapViewOfSection|QueueUserAPC|SetWindowsHookEx[AW]?|URLDownloadToFile[AW]?|WinExec|ShellExecute[AW]?|IsDebuggerPresent|CheckRemoteDebuggerPresent|CryptUnprotectData|InternetOpen(?:Url)?[AW]?|HttpSendRequest[AW]?|WSAStartup)\b)",
             re.IGNORECASE,
         ),
     ),
     (
         "Persistência / Caminho Crítico",
         re.compile(
-            r"(?:~?/Library/LaunchAgents/[^\s'\"]+|/Library/LaunchDaemons/[^\s'\"]+|/Users/[^\s'\"]+/Library/[^\s'\"]+|com\.test\.simple|gfskjsnghdjsvuxj|CurrentVersion\\Run)",
+            r"(?:~?/Library/LaunchAgents/[^\s'\"]+"
+            r"|/Library/LaunchDaemons/[^\s'\"]+"
+            r"|/Users/[^\s'\"]+/Library/[^\s'\"]+"
+            r"|com\.test\.simple|gfskjsnghdjsvuxj"
+            r"|CurrentVersion\\Run(?:Once)?"
+            r"|(?:HKCU|HKLM|HKEY_CURRENT_USER|HKEY_LOCAL_MACHINE)\\[^\s'\"<>]{4,120}"
+            r"|(?:%APPDATA%|%LOCALAPPDATA%|%TEMP%|%PROGRAMDATA%|AppData\\(?:Roaming|Local)|\\Microsoft\\Windows\\Start Menu\\Programs\\Startup)[^\s'\"<>]{0,100}"
+            r"|(?:Chrome\\User Data|Edge\\User Data|BraveSoftware|Firefox\\Profiles|Login Data|Local State|Web Data|Telegram Desktop\\tdata|Discord\\Local Storage|MetaMask|wallet\.dat|Electrum|Exodus)"
+            r"|(?:/etc/(?:cron(?:\.d|tab)?|systemd/system|init\.d|rc\.local)|/tmp/\.[A-Za-z0-9_.-]+))",
             re.IGNORECASE,
         ),
     ),
     (
         "Assinatura / Cabeçalho Binário",
         re.compile(
-            r"(?:[a-f0-9]{32}UBF-[a-f0-9]+|__TEXT|__cstring|__LINKEDIT)",
+            r"(?:[a-f0-9]{32}UBF-[a-f0-9]+"
+            r"|__TEXT|__cstring|__LINKEDIT"
+            r"|This program cannot be run in DOS mode"
+            r"|EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
+            r"|\bUPX[01!]\b"
+            r"|[A-Za-z]:\\[^\s'\"<>]{3,140}\.pdb\b"
+            r"|\b(?:mscoree|kernel32|ntdll|advapi32|ws2_32|wininet|winhttp|crypt32|user32|shell32|amsi)\.dll\b"
+            r"|/lib(?:64)?/ld-linux[^\s'\"<>]{0,40})",
             re.IGNORECASE,
         ),
     ),
 ]
 
 _PRINTABLE_ASCII_RE = re.compile(rb"[\x20-\x7e]{5,}")
+_PRINTABLE_UTF16LE_RE = re.compile(rb"(?:[\x20-\x7e]\x00){5,}")
+_IPV4_EXACT_RE = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::\d{2,5})?$")
+_MAX_SUSPICIOUS_HITS = 250
+_MAX_EXTRACTED_STRINGS = 350
+
+
+@dataclass
+class ExtractedString:
+    value: str
+    defanged_value: str
+    offset: int
+    length: int
+    encoding: str = "ASCII"  # "ASCII" | "UTF-16LE"
+
+    def to_dict(self) -> dict:
+        return asdict(self)
 
 
 @dataclass
@@ -118,6 +173,7 @@ class SuspiciousStringHit:
     defanged_value: str
     offset: int
     length: int
+    encoding: str = "ASCII"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -135,6 +191,8 @@ class ArtifactLabResult:
     suspicious_strings: list[SuspiciousStringHit] = field(default_factory=list)
     all_ascii_strings_count: int = 0
     note: str = ""
+    extracted_strings: list[ExtractedString] = field(default_factory=list)
+    utf16_strings_count: int = 0
 
     def to_summary_dict(self) -> dict:
         """Return JSON-safe summary (never serializing raw binary bytes)."""
@@ -146,6 +204,7 @@ class ArtifactLabResult:
             "binary_magic": self.binary_magic,
             "buffer_size": self.buffer_size,
             "all_ascii_strings_count": self.all_ascii_strings_count,
+            "utf16_strings_count": self.utf16_strings_count,
             "suspicious_strings": [s.to_dict() for s in self.suspicious_strings],
             "note": self.note,
         }
@@ -171,33 +230,99 @@ def detect_binary_magic(data: bytes) -> str:
     return f"Dados binários / texto (Header: {head4.hex(' ').upper()})"
 
 
-def _defang_string_display(text: str) -> str:
-    """Defang URLs/domains in extracted string summaries so they are never clickable."""
+def _is_non_routable_or_version_ip(candidate: str) -> bool:
+    """Filter out common PE version numbers (e.g. 0.0.0.0, 1.0.0.0, 6.0.0.0) and loopback/LAN noise."""
+    m = _IPV4_EXACT_RE.match(candidate)
+    if not m:
+        return False
+    a, b, c, d = (int(m.group(i)) for i in range(1, 5))
+    if a in {0, 1, 2, 3, 4, 5, 6, 7, 10, 127} or a >= 224:
+        return True
+    if a == 169 and b == 254:
+        return True
+    if a == 172 and 16 <= b <= 31:
+        return True
+    if a == 192 and b == 168:
+        return True
+    if c == 0 and d == 0:
+        return True
+    return False
+
+
+def _defang_string_display(text: str, category: str = "") -> str:
+    """Defang URLs/domains/IPs in extracted string summaries so they are never clickable."""
     safe = re.sub(r"(?i)https://", "hxxps://", text)
     safe = re.sub(r"(?i)http://", "hxxp://", safe)
-    for dom in ("kys.li", "t.me", "steamcommunity.com", "api.telegram.org"):
+    safe = re.sub(r"(?i)ftp://", "fxp://", safe)
+    safe = re.sub(r"(?i)wss://", "wxss://", safe)
+    safe = re.sub(r"(?i)ws://", "wxs://", safe)
+
+    # Defang host inside hxxp(s)://host/...
+    safe = re.sub(
+        r"(hxxps?://|fxp://|wxss?://)([A-Za-z0-9.-]+)",
+        lambda m: m.group(1) + m.group(2).replace(".", "[.]"),
+        safe,
+    )
+    for dom in ("kys.li", "t.me", "steamcommunity.com", "api.telegram.org", "discord.com", "pastebin.com"):
         safe = re.sub(re.escape(dom), dom.replace(".", "[.]"), safe, flags=re.IGNORECASE)
+
+    if category == "Domínio / Endpoint C2" and "[.]" not in safe:
+        if _IPV4_EXACT_RE.match(safe) or re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", safe, re.IGNORECASE):
+            safe = safe.replace(".", "[.]")
     return safe
 
 
-def extract_suspicious_strings(data: bytes) -> tuple[list[SuspiciousStringHit], int]:
-    """Scan an in-memory byte buffer for printable ASCII strings and highlight suspicious patterns."""
-    hits: list[SuspiciousStringHit] = []
-    seen_spans: set[tuple[int, int]] = set()
-    total_ascii = 0
+def _is_readable_general_string(text: str) -> bool:
+    """Keep informative printable strings while skipping noisy binary padding (e.g. 'AAAAA', '$$$$$')."""
+    s = text.strip()
+    if len(s) < 5:
+        return False
+    if len(set(s)) < 3:
+        return False
+    alnum = sum(1 for ch in s if ch.isalnum())
+    return alnum >= max(3, int(len(s) * 0.45))
 
-    for match in _PRINTABLE_ASCII_RE.finditer(data):
-        total_ascii += 1
-        raw_str = match.group(0).decode("ascii", errors="ignore")
-        base_offset = match.start()
+
+def extract_strings_and_suspicious(
+    data: bytes,
+) -> tuple[list[SuspiciousStringHit], list[ExtractedString], int, int]:
+    """Scan an in-memory byte buffer for ASCII + UTF-16LE strings and highlight suspicious patterns."""
+    hits: list[SuspiciousStringHit] = []
+    extracted: list[ExtractedString] = []
+    seen_spans: set[tuple[int, int]] = set()
+    seen_general_values: set[str] = set()
+    total_ascii = 0
+    total_utf16 = 0
+
+    def _scan_string(raw_str: str, base_offset: int, stride: int, encoding: str) -> None:
+        if len(extracted) < _MAX_EXTRACTED_STRINGS and _is_readable_general_string(raw_str):
+            trimmed = raw_str.strip()
+            if trimmed not in seen_general_values:
+                seen_general_values.add(trimmed)
+                lead = len(raw_str) - len(raw_str.lstrip())
+                clean_slice = trimmed[:180]
+                extracted.append(
+                    ExtractedString(
+                        value=clean_slice,
+                        defanged_value=_defang_string_display(clean_slice),
+                        offset=base_offset + lead * stride,
+                        length=len(clean_slice) * stride,
+                        encoding=encoding,
+                    )
+                )
+
+        if len(hits) >= _MAX_SUSPICIOUS_HITS:
+            return
 
         for category, pattern in _SUSPICIOUS_PATTERNS:
             for sub in pattern.finditer(raw_str):
                 val = sub.group(0).strip()
                 if len(val) < 4:
                     continue
-                abs_off = base_offset + sub.start()
-                abs_len = len(val)
+                if category == "Domínio / Endpoint C2" and _is_non_routable_or_version_ip(val):
+                    continue
+                abs_off = base_offset + sub.start() * stride
+                abs_len = len(val) * stride
                 span_key = (abs_off, abs_len)
                 if span_key in seen_spans:
                     continue
@@ -206,14 +331,34 @@ def extract_suspicious_strings(data: bytes) -> tuple[list[SuspiciousStringHit], 
                     SuspiciousStringHit(
                         category=category,
                         value=val,
-                        defanged_value=_defang_string_display(val),
+                        defanged_value=_defang_string_display(val, category=category),
                         offset=abs_off,
                         length=abs_len,
+                        encoding=encoding,
                     )
                 )
+                if len(hits) >= _MAX_SUSPICIOUS_HITS:
+                    return
+
+    for match in _PRINTABLE_ASCII_RE.finditer(data):
+        total_ascii += 1
+        raw_str = match.group(0).decode("ascii", errors="ignore")
+        _scan_string(raw_str, match.start(), 1, "ASCII")
+
+    for match in _PRINTABLE_UTF16LE_RE.finditer(data):
+        total_utf16 += 1
+        raw_str = match.group(0).decode("utf-16le", errors="ignore")
+        _scan_string(raw_str, match.start(), 2, "UTF-16LE")
 
     hits.sort(key=lambda h: h.offset)
-    return hits, total_ascii
+    extracted.sort(key=lambda s: s.offset)
+    return hits, extracted, total_ascii, total_utf16
+
+
+def extract_suspicious_strings(data: bytes) -> tuple[list[SuspiciousStringHit], int]:
+    """Backwards-compatible wrapper returning (suspicious_hits, total_ascii_and_utf16_count)."""
+    hits, _, total_ascii, total_utf16 = extract_strings_and_suspicious(data)
+    return hits, total_ascii + total_utf16
 
 
 def unzip_in_memory_readonly(zip_bytes: bytes, password: bytes = ZIP_PASSWORD) -> tuple[str, bytes]:
@@ -390,7 +535,7 @@ def render_hex_ascii_html(
                     hex_cells.append(
                         f"<span title='{title}' style='background:{style['bg']};"
                         f"color:{style['text']};border-bottom:1px solid {style['border']};"
-                        f"border-radius:2px;padding:0 1px;'>{hex_str}</span>"
+                        f"border-radius:2px;'>{hex_str}</span>"
                     )
                     ascii_cells.append(
                         f"<span title='{title}' style='background:{style['bg']};"
@@ -449,7 +594,7 @@ def inspect_artifact_in_memory(
     if is_hash and not force_demo:
         meta, sample_bytes, live_msg = _fetch_malwarebazaar_live(ioc.normalized, secrets)
         if meta is not None and sample_bytes is not None:
-            hits, total_ascii = extract_suspicious_strings(sample_bytes)
+            hits, extracted, total_ascii, total_utf16 = extract_strings_and_suspicious(sample_bytes)
             return ArtifactLabResult(
                 available=True,
                 data_mode="AO VIVO (MALWAREBAZAAR EM MEMÓRIA)",
@@ -459,14 +604,16 @@ def inspect_artifact_in_memory(
                 buffer_size=len(sample_bytes),
                 raw_bytes=sample_bytes,
                 suspicious_strings=hits,
-                all_ascii_strings_count=total_ascii,
+                all_ascii_strings_count=total_ascii + total_utf16,
                 note=live_msg,
+                extracted_strings=extracted,
+                utf16_strings_count=total_utf16,
             )
 
         # For Phexia showcase, if live get_file hit HTTP 429, keep live metadata + safe synthetic buffer
         if meta is not None and sample_bytes is None and is_phexia:
             demo_bytes = build_phexia_demo_buffer()
-            hits, total_ascii = extract_suspicious_strings(demo_bytes)
+            hits, extracted, total_ascii, total_utf16 = extract_strings_and_suspicious(demo_bytes)
             merged_meta = {**get_phexia_malwarebazaar_metadata(), **meta}
             return ArtifactLabResult(
                 available=True,
@@ -477,11 +624,13 @@ def inspect_artifact_in_memory(
                 buffer_size=len(demo_bytes),
                 raw_bytes=demo_bytes,
                 suspicious_strings=hits,
-                all_ascii_strings_count=total_ascii,
+                all_ascii_strings_count=total_ascii + total_utf16,
                 note=(
                     f"{live_msg} Para garantir continuidade na análise Phexia, o visualizador Hex/ASCII "
                     "foi carregado com o buffer estático sintético seguro em memória."
                 ),
+                extracted_strings=extracted,
+                utf16_strings_count=total_utf16,
             )
 
         # Keep non-Phexia live metadata even if get_file failed (e.g., HTTP 429 rate limit)
@@ -499,10 +648,10 @@ def inspect_artifact_in_memory(
                 note=live_msg,
             )
 
-    # Fallback to safe synthetic in-memory buffer for Phexia case
+    # Fallback to safe synthetic in-memory buffer for Phexia showcase
     if is_phexia:
         demo_bytes = build_phexia_demo_buffer()
-        hits, total_ascii = extract_suspicious_strings(demo_bytes)
+        hits, extracted, total_ascii, total_utf16 = extract_strings_and_suspicious(demo_bytes)
         meta = get_phexia_malwarebazaar_metadata()
         note = (
             "Modo Demonstração ativo: exibindo buffer estático sintético em memória contendo os "
@@ -522,14 +671,16 @@ def inspect_artifact_in_memory(
             buffer_size=len(demo_bytes),
             raw_bytes=demo_bytes,
             suspicious_strings=hits,
-            all_ascii_strings_count=total_ascii,
+            all_ascii_strings_count=total_ascii + total_utf16,
             note=note,
+            extracted_strings=extracted,
+            utf16_strings_count=total_utf16,
         )
 
     # Non-Phexia non-hash or unavailable MalwareBazaar sample: inspect IOC string safely in memory
     if not is_hash:
         synthetic = ioc.normalized.encode("utf-8", errors="ignore")
-        hits, total_ascii = extract_suspicious_strings(synthetic)
+        hits, extracted, total_ascii, total_utf16 = extract_strings_and_suspicious(synthetic)
         return ArtifactLabResult(
             available=False,
             data_mode="INDISPONÍVEL (IOC DE REDE)",
@@ -539,22 +690,23 @@ def inspect_artifact_in_memory(
             buffer_size=len(synthetic),
             raw_bytes=synthetic,
             suspicious_strings=hits,
-            all_ascii_strings_count=total_ascii,
-            note="Para inspeção Hex/ASCII de artefato binário, informe um hash SHA-256/MD5 ou carregue o Case Phexia.",
+            all_ascii_strings_count=total_ascii + total_utf16,
+            note="Para inspeção Hex/ASCII de artefato binário, informe um hash SHA-256/MD5, escolha uma amostra recente do MalwareBazaar ou faça upload em memória abaixo.",
+            extracted_strings=extracted,
+            utf16_strings_count=total_utf16,
         )
 
     if "hash_not_found" in live_msg:
         detailed_note = (
             "Consulta ao vivo realizada no MalwareBazaar (`hash_not_found`): este hash específico não está "
             "hospedado no repositório MalwareBazaar (ex.: arquivos de teste como EICAR, binários legítimos ou "
-            "amostras privadas). Use um hash catalogado no MalwareBazaar (você pode listar hashes reais de hoje "
-            "na barra lateral em 'Amostras Reais Recentes') ou faça upload seguro em memória abaixo."
+            "amostras privadas). Selecione uma amostra real recente do MalwareBazaar abaixo ou faça upload seguro em memória."
         )
         mode_label = "AO VIVO (NÃO CATALOGADO NO MALWAREBAZAAR)"
     elif not secrets.has_abusech:
         detailed_note = (
-            "ABUSECH_AUTH_KEY não configurada. Adicione a chave gratuita (auth.abuse.ch) em Secrets ou na barra lateral, "
-            "ou faça upload seguro em memória do arquivo/.zip (senha infected) abaixo."
+            "ABUSECH_AUTH_KEY não configurada nos Secrets da aplicação. "
+            "Configure a chave gratuita (auth.abuse.ch) ou faça upload seguro em memória do arquivo/.zip (senha infected) abaixo."
         )
         mode_label = "INDISPONÍVEL (SEM CHAVE)"
     else:
@@ -643,7 +795,7 @@ def inspect_uploaded_bytes_in_memory(
     sha1_h = hashlib.sha1(payload).hexdigest()
     md5_h = hashlib.md5(payload).hexdigest()
 
-    hits, total_ascii = extract_suspicious_strings(payload)
+    hits, extracted, total_ascii, total_utf16 = extract_strings_and_suspicious(payload)
     meta = {
         "file_name": inner_name,
         "file_size": len(payload),
@@ -663,6 +815,8 @@ def inspect_uploaded_bytes_in_memory(
         buffer_size=len(payload),
         raw_bytes=payload,
         suspicious_strings=hits,
-        all_ascii_strings_count=total_ascii,
+        all_ascii_strings_count=total_ascii + total_utf16,
         note=note,
+        extracted_strings=extracted,
+        utf16_strings_count=total_utf16,
     )

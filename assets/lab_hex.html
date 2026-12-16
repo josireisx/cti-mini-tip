@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@700&display=swap');
+:root { --navy:#2D3277; --yellow:#FFE600; --line:#DDDAD1; --ink:#1D2433; --ink2:#5A6070; --term:#11152B; --termline:#2A3052; }
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; background:transparent; color:var(--ink); font:400 14px/1.45 'Inter',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+body { display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; text-align:left; }
+:focus-visible { outline:2px solid #3483FA; outline-offset:-2px; }
+#chips { display:flex; flex-wrap:wrap; gap:6px; flex:none; }
+#chips button { display:flex; align-items:center; gap:7px; padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:#FCFCF9; font-size:12px; }
+#chips button:hover { border-color:var(--navy); }
+#chips button[aria-pressed=true] { background:var(--navy); border-color:var(--navy); color:#FCFCF9; }
+#chips i { width:9px; height:9px; border-radius:50%; background:var(--c); }
+#chips b { font-weight:600; font-variant-numeric:tabular-nums; }
+#main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(260px,35%) minmax(0,1fr); gap:12px; }
+#side { display:flex; flex-direction:column; min-height:0; border:1px solid var(--line); border-radius:8px; background:#FCFCF9; overflow:hidden; }
+#tools { flex:none; display:flex; flex-direction:column; gap:7px; padding:10px 10px 9px; border-bottom:1px solid #ECEAE2; background:#F8F7F2; }
+#modes { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+#modes button { padding:5px 8px; border:1px solid var(--line); border-radius:5px; background:#FCFCF9; font-size:12px; font-weight:600; text-align:center; color:var(--ink2); }
+#modes button[aria-pressed=true] { background:var(--navy); border-color:var(--navy); color:#FCFCF9; }
+#search { width:100%; padding:6px 9px; border:1px solid var(--line); border-radius:5px; background:#FFFFFF; color:var(--ink); font:400 12.5px/1.3 'Inter',system-ui,sans-serif; }
+#search:focus { outline:2px solid #3483FA; outline-offset:-1px; border-color:#3483FA; }
+#list { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+#list button { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:baseline; width:100%; padding:9px 14px 9px 12px; border-bottom:1px solid #ECEAE2; }
+#list button:last-child { border-bottom:0; }
+#list button:hover { background:#F3F1EA; }
+#list button[aria-current=true] { background:#FFF3A0; }
+#list i { width:9px; height:9px; border-radius:50%; background:var(--c); box-shadow:0 0 0 1px rgba(29,36,51,.18); }
+#list .s { font:500 12.5px/1.4 'JetBrains Mono',ui-monospace,monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#list .o { grid-column:2; font-size:11.5px; color:var(--ink2); display:flex; gap:8px; align-items:center; }
+#list .enc { font:600 10px/1.2 'JetBrains Mono',ui-monospace,monospace; color:var(--navy); background:#EAECEF; border-radius:3px; padding:1px 4px; }
+.empty { padding:16px 14px; font-size:12.5px; color:var(--ink2); line-height:1.5; }
+#view { display:flex; flex-direction:column; min-width:0; border-radius:8px; background:var(--term); color:#E7E9F5; overflow:hidden; }
+#scroll { flex:1; overflow:auto; overscroll-behavior:contain; font:400 13px/1.7 'JetBrains Mono',ui-monospace,monospace; scrollbar-color:#4A5180 var(--term); }
+#grid { width:max-content; min-width:100%; padding:0 18px 14px; }
+.r { display:flex; gap:2ch; white-space:pre; }
+.r.h { position:sticky; top:0; z-index:1; background:var(--term); color:var(--yellow); padding:12px 0 7px; margin-bottom:5px; border-bottom:1px solid var(--termline); }
+.off { width:8ch; flex:none; color:#8D94B8; user-select:none; } .h .off { color:inherit; }
+.hx { width:48ch; flex:none; } .as { width:16ch; flex:none; }
+.z { color:#6C7398; } .m { color:var(--t); background:var(--b); }
+.x { background:var(--yellow); color:#1B1F45; }
+.gap { color:#8D94B8; padding:8px 0; }
+#detail { flex:none; display:flex; align-items:center; gap:14px; min-height:54px; padding:9px 18px; border-top:1px solid var(--termline); font-size:13px; }
+#detail div { flex:1; min-width:0; } #detail code { display:block; font:500 12.5px/1.45 'JetBrains Mono',ui-monospace,monospace; overflow-wrap:anywhere; max-height:3em; overflow-y:auto; }
+#detail span { color:#A9AFD0; font-size:12px; }
+#copy { flex:none; padding:7px 13px; border:1px solid #6C74A8; border-radius:6px; font-size:13px; } #copy:hover { border-color:var(--yellow); color:var(--yellow); } #copy[hidden] { display:none; }
+@media (prefers-reduced-motion:no-preference) { .x.f { animation:f .28s 3 alternate; } @keyframes f { from { background:#FFFBD0; } to { background:var(--yellow); } } }
+@media (max-width:860px) { #main { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,2fr) minmax(0,3fr); } }
+</style>
+</head>
+<body>
+<div id="chips" role="group" aria-label="Filtrar por categoria"></div>
+<div id="main">
+  <div id="side">
+    <div id="tools">
+      <div id="modes" role="group" aria-label="Modo de listagem">
+        <button id="m-hits" type="button" aria-pressed="true"></button>
+        <button id="m-all" type="button" aria-pressed="false"></button>
+      </div>
+      <input id="search" type="search" placeholder="Filtrar strings (ex.: http, dll, cmd, IP)..." aria-label="Filtrar strings" />
+    </div>
+    <div id="list" aria-label="Strings extraídas"></div>
+  </div>
+  <div id="view">
+    <div id="scroll" tabindex="0" aria-label="Conteúdo do arquivo em Hex e ASCII"><div id="grid"></div></div>
+    <div id="detail"><div id="info">Clique em uma string para ver os bytes dela no arquivo.</div><button id="copy" type="button" hidden>Copiar</button></div>
+  </div>
+</div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+  // Conteúdo não confiável: tudo entra como texto (textContent), nunca como HTML.
+  const D = JSON.parse(document.getElementById("data").textContent), $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const hex = (n, w) => n.toString(16).toUpperCase().padStart(w, "0");
+  const ranges = D.ranges.map(r => ({ start: r.start, bytes: Uint8Array.from(atob(r.b64), c => c.charCodeAt(0)) }));
+  const cats = D.categories, rows = new Map(), allStrings = D.strings || [];
+  let only = null, sel = null, mode = D.hits.length ? "hits" : "all", query = "";
+
+  const owner = at => { for (const h of D.hits) if (at >= h.offset && at < h.offset + h.length && (!only || h.cat === only)) return h.cat; return null; };
+  function paint(box, r, base, ascii, flash) {
+    box.textContent = "";
+    let run = null, key = "";
+    for (let i = 0; i < 16; i++) {
+      const at = base + i, b = r.bytes[at - r.start]; if (b === undefined) break;
+      const picked = sel && at >= sel.offset && at < sel.offset + sel.length, cat = picked ? null : owner(at), k = picked ? "x" : cat || (b ? "n" : "z");
+      const gap = ascii || !i ? "" : i === 8 ? "  " : " ", text = ascii ? (b > 31 && b < 127 ? String.fromCharCode(b) : ".") : hex(b, 2);
+      if (k !== key) {
+        if (gap) box.append(gap);
+        run = el("span", picked ? "x" + (flash ? " f" : "") : cat ? "m" : k === "z" ? "z" : "", text);
+        if (cat && cats[cat]) { run.style.setProperty("--t", cats[cat].text); run.style.setProperty("--b", cats[cat].bg); run.title = cat; }
+        box.append(run); key = k;
+      } else run.append(gap + text);
+    }
+  }
+  const repaint = (from, to, flash) => { for (let a = from - from % 16; a < to; a += 16) { const q = rows.get(a); if (q) { paint(q.hx, q.r, a, false, flash); paint(q.as, q.r, a, true, flash); } } };
+  function build() {
+    const g = $("grid"), head = el("div", "r h"), n = [...Array(16).keys()].map(i => hex(i, 2));
+    head.append(el("span", "off", "OFFSET"), el("span", "hx", n.slice(0, 8).join(" ") + "  " + n.slice(8).join(" ")), el("span", "as", "ASCII")); g.append(head);
+    let end = 0;
+    for (const r of ranges) {
+      if (r.start > end) g.append(el("div", "gap", `${(r.start - end).toLocaleString("pt-BR")} bytes sem achados, ocultos`));
+      for (let a = r.start; a < r.start + r.bytes.length; a += 16) {
+        const row = el("div", "r"), q = { r, row, hx: el("span", "hx"), as: el("span", "as") };
+        row.append(el("span", "off", hex(a, 8)), q.hx, q.as); g.append(row); rows.set(a, q); paint(q.hx, r, a, false); paint(q.as, r, a, true);
+      }
+      end = r.start + r.bytes.length;
+    }
+    if (end < D.size) g.append(el("div", "gap", `${(D.size - end).toLocaleString("pt-BR")} bytes sem achados, ocultos`));
+  }
+  function pick(h) {
+    const old = sel; sel = h;
+    if (old) repaint(old.offset, old.offset + old.length);
+    repaint(h.offset, h.offset + h.length, true);
+    for (const b of $("list").children) if (b._h) b.setAttribute("aria-current", String(b._h === h));
+    const q = rows.get(h.offset - h.offset % 16);
+    if (q) { const s = $("scroll"); s.scrollTop = q.row.offsetTop - s.offsetTop - s.clientHeight * .35; }
+    const info = $("info"); info.textContent = "";
+    const encLabel = h.enc === "UTF-16LE" ? " · UTF-16LE" : "";
+    const missing = q ? "" : " (fora do trecho carregado — use o campo de offset acima)";
+    info.append(el("code", "", h.text), el("span", "", `${h.cat}${encLabel}, offset 0x${hex(h.offset, 6)}, ${h.length} bytes${missing}`));
+    $("copy").hidden = false; $("copy").textContent = "Copiar";
+  }
+  function syncModeButtons() {
+    $("m-hits").textContent = `Suspeitas (${D.hits.length})`;
+    $("m-all").textContent = `Todas (${allStrings.length})`;
+    $("m-hits").setAttribute("aria-pressed", String(mode === "hits"));
+    $("m-all").setAttribute("aria-pressed", String(mode === "all"));
+    $("chips").style.display = mode === "hits" && D.hits.length ? "flex" : "none";
+  }
+  function list() {
+    const box = $("list"); box.textContent = "";
+    const src = mode === "hits" ? D.hits : allStrings;
+    const ql = query.trim().toLowerCase();
+    let shown = 0;
+    for (const h of src) {
+      if (mode === "hits" && only && h.cat !== only) continue;
+      if (ql && !h.text.toLowerCase().includes(ql) && !h.cat.toLowerCase().includes(ql)) continue;
+      const b = el("button"), dot = el("i"), meta = el("span", "o");
+      b.type = "button"; b._h = h; b.title = h.text;
+      dot.style.setProperty("--c", (cats[h.cat] && cats[h.cat].border) || "#6C7398");
+      meta.append(`0x${hex(h.offset, 6)}`);
+      if (h.enc === "UTF-16LE") meta.append(el("span", "enc", "UTF-16"));
+      b.append(dot, el("span", "s", h.text), meta);
+      b.setAttribute("aria-current", String(h === sel));
+      b.onclick = () => pick(h);
+      box.append(b);
+      shown++;
+    }
+    if (!shown) {
+      const msg = ql
+        ? `Nenhuma string encontrada para "${query.trim()}".`
+        : mode === "hits"
+          ? "Nenhuma string suspeita nas regras automáticas. Clique em \"Todas\" para explorar todas as strings ASCII/UTF-16 extraídas."
+          : "Nenhuma string legível extraída deste binário (possivelmente empacotado ou criptografado).";
+      box.append(el("div", "empty", msg));
+    }
+  }
+  $("m-hits").onclick = () => { mode = "hits"; syncModeButtons(); list(); };
+  $("m-all").onclick = () => { mode = "all"; syncModeButtons(); list(); };
+  $("search").oninput = e => { query = e.target.value; list(); };
+  for (const c of Object.keys(cats)) {
+    const n = D.hits.filter(h => h.cat === c).length; if (!n) continue;
+    const b = el("button"), dot = el("i"); b.type = "button"; dot.style.setProperty("--c", cats[c].border); b.append(dot, c, el("b", "", String(n))); b.setAttribute("aria-pressed", "false");
+    b.onclick = () => { only = only === c ? null : c; for (const o of $("chips").children) o.setAttribute("aria-pressed", String(o === b && only !== null)); list(); for (const h of D.hits) repaint(h.offset, h.offset + h.length); };
+    $("chips").append(b);
+  }
+  $("list").onkeydown = e => { const d = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[e.key], t = d && document.activeElement[d]; if (t && t._h) { e.preventDefault(); t.focus(); pick(t._h); } };
+  $("copy").onclick = async () => {
+    let ok = true;
+    try { await navigator.clipboard.writeText(sel.text); } catch { const t = el("textarea"); t.value = sel.text; document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove(); }
+    $("copy").textContent = ok ? "Copiado" : "Não foi possível copiar";
+  };
+  build(); syncModeButtons(); list();
+  if (D.goto !== null) { const q = rows.get(D.goto - D.goto % 16); if (q) $("scroll").scrollTop = q.row.offsetTop - $("scroll").offsetTop - 50; }
+}
+</script>
+</body>
+</html>

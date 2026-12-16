@@ -118,15 +118,87 @@ _MITRE_RULES: list[dict] = [
         "tactic": "Execution",
         "url": "https://attack.mitre.org/techniques/T1059/001/",
         "d3fend": "D3-PSA — Script Block Logging e Constrained Language Mode",
-        "patterns": ["powershell", "invoke-expression", "iex("],
+        "patterns": ["powershell", "invoke-expression", "iex(", "-encodedcommand", "downloadstring", "frombase64string"],
+    },
+    {
+        "id": "T1059.003",
+        "name": "Command and Scripting Interpreter: Windows Command Shell",
+        "tactic": "Execution",
+        "url": "https://attack.mitre.org/techniques/T1059/003/",
+        "d3fend": "D3-PSA — Monitoramento de linha de comando (Sysmon Event ID 1) para cmd.exe /c anômalo",
+        "patterns": ["cmd.exe /c", "cmd /c", "winexec", "shellexecute"],
     },
     {
         "id": "T1547.001",
-        "name": "Boot or Logon Autostart Execution: Registry Run Keys",
+        "name": "Boot or Logon Autostart Execution: Registry Run Keys / Startup",
         "tactic": "Persistence",
         "url": "https://attack.mitre.org/techniques/T1547/001/",
-        "d3fend": "D3-RKM — Monitoramento de chaves Run/RunOnce no Windows Registry",
-        "patterns": ["currentversion\\run", "reg add"],
+        "d3fend": "D3-RKM — Monitoramento de chaves Run/RunOnce no Windows Registry e pasta Startup",
+        "patterns": ["currentversion\\run", "reg add", "\\programs\\startup", "hkcu\\software\\microsoft\\windows"],
+    },
+    {
+        "id": "T1055",
+        "name": "Process Injection",
+        "tactic": "Defense Evasion / Privilege Escalation",
+        "url": "https://attack.mitre.org/techniques/T1055/",
+        "d3fend": "D3-PFA — Detectar cadeias VirtualAllocEx + WriteProcessMemory + CreateRemoteThread",
+        "patterns": ["virtualallocex", "writeprocessmemory", "createremotethread", "ntunmapviewofsection", "queueuserapc"],
+    },
+    {
+        "id": "T1218",
+        "name": "System Binary Proxy Execution (LOLBins)",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1218/",
+        "d3fend": "D3-EAL — Restringir execução de mshta, rundll32, regsvr32 e certutil com URLs externas",
+        "patterns": ["mshta", "rundll32", "regsvr32", "certutil", "bitsadmin", "wscript", "cscript"],
+    },
+    {
+        "id": "T1053.005",
+        "name": "Scheduled Task/Job: Scheduled Task",
+        "tactic": "Persistence / Execution",
+        "url": "https://attack.mitre.org/techniques/T1053/005/",
+        "d3fend": "D3-STJA — Auditar criação de tarefas via schtasks (Event ID 4698)",
+        "patterns": ["schtasks"],
+    },
+    {
+        "id": "T1053.003",
+        "name": "Scheduled Task/Job: Cron",
+        "tactic": "Persistence / Execution",
+        "url": "https://attack.mitre.org/techniques/T1053/003/",
+        "d3fend": "D3-FIM — Monitorar alterações em /etc/cron*, crontab e /etc/systemd/system",
+        "patterns": ["/etc/cron", "crontab", "/etc/systemd/system", "/etc/init.d"],
+    },
+    {
+        "id": "T1555.003",
+        "name": "Credentials from Password Stores: Credentials from Web Browsers",
+        "tactic": "Credential Access",
+        "url": "https://attack.mitre.org/techniques/T1555/003/",
+        "d3fend": "D3-CSPP — Monitorar processos não-browser acessando Login Data, Local State e CryptUnprotectData",
+        "patterns": ["login data", "local state", "chrome\\user data", "edge\\user data", "firefox\\profiles", "cryptunprotectdata", "wallet.dat", "metamask"],
+    },
+    {
+        "id": "T1027.002",
+        "name": "Obfuscated Files or Information: Software Packing",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1027/002/",
+        "d3fend": "D3-FBA — Desempacotamento estático/sandboxing de binários com seções UPX ou alta entropia",
+        "patterns": ["upx0", "upx1", "upx!"],
+    },
+    {
+        "id": "T1497.001",
+        "name": "Virtualization/Sandbox Evasion: System Checks / Anti-Debug",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1497/001/",
+        "d3fend": "D3-PSA — Correlacionar chamadas anti-debug (IsDebuggerPresent) com telemetria de EDR",
+        "patterns": ["isdebuggerpresent", "checkremotedebuggerpresent"],
+    },
+    {
+        "id": "T1490",
+        "name": "Inhibit System Recovery",
+        "tactic": "Impact",
+        "url": "https://attack.mitre.org/techniques/T1490/",
+        "d3fend": "D3-SBR — Bloquear remoção de Shadow Copies (vssadmin / bcdedit) via EDR",
+        "patterns": ["vssadmin", "bcdedit", "wbadmin"],
     },
 ]
 
@@ -155,6 +227,8 @@ def map_mitre_attack(
     corpus_items.extend(campaign.search_tokens)
     for hit in lab.suspicious_strings:
         corpus_items.append(hit.value)
+    for item in (lab.extracted_strings or [])[:120]:
+        corpus_items.append(item.value)
     if lab.metadata:
         for k in ("signature", "code_signature", "delivery_method", "architecture"):
             val = lab.metadata.get(k)
@@ -229,7 +303,7 @@ def generate_yara_rule(
         string_lines.append("        $elf_hdr   = { 7F 45 4C 46 }")
         magic_vars = ["$elf_hdr at 0"]
 
-    # Pick unique high-signal strings from Case 4 (or IOC itself if none)
+    # Pick unique high-signal strings from Case 4 (preferring suspicious hits, then general strings)
     selected_strings: list[str] = []
     for hit in lab.suspicious_strings:
         val = hit.value.strip()
@@ -237,6 +311,14 @@ def generate_yara_rule(
             selected_strings.append(val)
         if len(selected_strings) >= 10:
             break
+
+    if not selected_strings and lab.extracted_strings:
+        for ext in lab.extracted_strings:
+            val = ext.value.strip()
+            if 6 <= len(val) <= 80 and val not in selected_strings:
+                selected_strings.append(val)
+            if len(selected_strings) >= 6:
+                break
 
     if not selected_strings:
         selected_strings.append(ioc.normalized)
@@ -247,7 +329,7 @@ def generate_yara_rule(
     for idx, sval in enumerate(selected_strings, start=1):
         var_name = f"$s{idx}"
         str_vars.append(var_name)
-        string_lines.append(f'        {var_name} = "{_escape_yara_string(sval)}" ascii nocase')
+        string_lines.append(f'        {var_name} = "{_escape_yara_string(sval)}" ascii wide nocase')
 
     min_hits = min(3, max(1, len(str_vars)))
     str_condition = f"{min_hits} of ($s*)" if len(str_vars) >= 2 else "$s1"

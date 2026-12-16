@@ -18,11 +18,10 @@ from core.case1_ioc import IOCProfile, classify_and_normalize_ioc
 from core.case2_consensus import ConsensusResult, evaluate_consensus
 from core.case3_campaign import CampaignCorrelationResult, correlate_campaigns
 from core.case4_hex_lab import (
-    CATEGORY_COLORS,
     ArtifactLabResult,
+    fetch_recent_malwarebazaar_samples,
     inspect_artifact_in_memory,
     inspect_uploaded_bytes_in_memory,
-    render_hex_ascii_html,
 )
 from core.case5_soc_outputs import SOCArtifactsResult, generate_soc_artifacts
 from core.config import AppSecrets, load_secrets
@@ -31,11 +30,11 @@ from core.demo_data import (
     PHEXIA_SHA256,
     PHEXIA_TELEGRAM_URL,
 )
+from core.ui_lab import render_lab_explorer, render_verdict
 from core.ui_landing import (
     GLOBAL_DESIGN_CSS,
     SVG_LINK_EXT,
     SVG_SHIELD_LOCK,
-    build_delivery_complete_html,
     build_delivery_loader_html,
     render_landing_page,
     status_dot_html,
@@ -142,7 +141,6 @@ def _init_session_state() -> None:
         "ioc_input": "",
         "landing_search_ioc": "",
         "pipeline_result": None,
-        "hex_offset": 0,
         "pending_run_ioc": None,
     }
     for k, v in defaults.items():
@@ -157,7 +155,6 @@ def _enter_platform() -> None:
 def _enter_platform_with_phexia() -> None:
     st.session_state["app_view"] = "workspace"
     st.session_state["ioc_input"] = PHEXIA_SHA256
-    st.session_state["hex_offset"] = 0
     st.session_state["pending_run_ioc"] = PHEXIA_SHA256
 
 
@@ -166,7 +163,6 @@ def _enter_from_landing_search() -> None:
     st.session_state["app_view"] = "workspace"
     if query:
         st.session_state["ioc_input"] = query
-        st.session_state["hex_offset"] = 0
         st.session_state["pending_run_ioc"] = query
 
 
@@ -177,14 +173,12 @@ def _back_to_landing() -> None:
 def _queue_preset_ioc(value: str) -> None:
     st.session_state["app_view"] = "workspace"
     st.session_state["ioc_input"] = value
-    st.session_state["hex_offset"] = 0
     st.session_state["pending_run_ioc"] = value
 
 
 def _queue_enter_submit() -> None:
     val = st.session_state.get("ioc_input", "").strip()
     if val:
-        st.session_state["hex_offset"] = 0
         st.session_state["pending_run_ioc"] = val
 
 
@@ -266,7 +260,6 @@ if pending_ioc:
         pending_ioc, secrets, delivery_slot
     )
 elif run_clicked:
-    st.session_state["hex_offset"] = 0
     st.session_state["pipeline_result"] = _run_full_pipeline_with_delivery(
         user_ioc, secrets, delivery_slot
     )
@@ -296,7 +289,7 @@ if not result.get("valid"):
 
 
 # ---------------------------------------------------------------------------
-# Compact (~56px) Delivery Arrival Strip + Flat Horizontal Metadata Strip
+# Faixa do veredito: família, consenso e downloads para o SOC
 # ---------------------------------------------------------------------------
 ioc: IOCProfile = result["ioc"]
 consensus: ConsensusResult = result["consensus"]
@@ -305,27 +298,7 @@ lab: ArtifactLabResult = result["lab"]
 soc: SOCArtifactsResult = result["soc"]
 elapsed_sec: float = float(result.get("elapsed_seconds") or 0.8)
 
-st.html(
-    build_delivery_complete_html(
-        elapsed_sec,
-        ioc.defanged,
-        consensus.status,
-        badge_level=consensus.badge_level,
-    )
-)
-
-camp_short = campaign.primary_campaign if len(campaign.primary_campaign) <= 32 else campaign.primary_campaign[:29] + "..."
-consensus_short = f"{consensus.confirmed_sources}/{consensus.total_sources_checked} fontes"
-
-st.html(
-    "<div class='meta-strip'>"
-    f"<div class='meta-cell'><div class='meta-key'>Indicador</div><div class='meta-val'>{html.escape(ioc.ioc_type)} · {html.escape(ioc.tlp)}</div></div>"
-    f"<div class='meta-cell'><div class='meta-key'>Consenso (≥ {consensus.threshold})</div><div class='meta-val'>{status_dot_html(consensus_short, consensus.badge_level)}</div></div>"
-    f"<div class='meta-cell'><div class='meta-key'>Campanha</div><div class='meta-val'>{html.escape(camp_short)}</div></div>"
-    f"<div class='meta-cell'><div class='meta-key'>Lab em RAM</div><div class='meta-val'>{len(lab.suspicious_strings)} strings suspeitas</div></div>"
-    f"<div class='meta-cell'><div class='meta-key'>MITRE ATT&amp;CK</div><div class='meta-val'>{len(soc.techniques)} técnicas · YARA/SPL/JSON</div></div>"
-    "</div>"
-)
+render_verdict(ioc, consensus, campaign, lab, soc, elapsed_sec)
 
 # ---------------------------------------------------------------------------
 # 5-Stage Navigation Tabs
@@ -411,12 +384,14 @@ with tab2:
             "</div>"
         )
 
-    for row_start in range(0, len(consensus.sources), 2):
+    # quem reportou vem primeiro; depois a baseline legítima; por fim quem não tem relato
+    ordered_sources = sorted(consensus.sources, key=lambda x: (not x.reported, not x.is_benign_baseline))
+    for row_start in range(0, len(ordered_sources), 2):
         cols = st.columns(2, gap="medium")
         for idx, col in enumerate(cols):
-            if row_start + idx >= len(consensus.sources):
+            if row_start + idx >= len(ordered_sources):
                 continue
-            src = consensus.sources[row_start + idx]
+            src = ordered_sources[row_start + idx]
             with col:
                 if src.is_benign_baseline:
                     verdict_html = status_dot_html("Baseline", "info")
@@ -464,12 +439,6 @@ with tab3:
         f"<span>{html.escape(campaign.data_mode)}</span><span>·</span>"
         f"<span>Feeds RSS online: {campaign.feeds_online}/{campaign.feeds_total}</span></div>"
     )
-
-    feed_rows_status = [
-        {"Feed CTI": fname, "Status": fstatus}
-        for fname, fstatus in campaign.feed_statuses.items()
-    ]
-    st.dataframe(feed_rows_status, width="stretch", hide_index=True)
 
     if campaign.campaigns:
         st.markdown("**Campanhas correlacionadas**")
@@ -541,6 +510,13 @@ with tab3:
                 column_config={"Link": st.column_config.LinkColumn("Abrir", display_text="Ler")},
             )
 
+    with st.expander(f"Status dos feeds ({campaign.feeds_online} de {campaign.feeds_total} online)", expanded=False):
+        feed_rows_status = [
+            {"Feed CTI": fname, "Status": fstatus}
+            for fname, fstatus in campaign.feed_statuses.items()
+        ]
+        st.dataframe(feed_rows_status, width="stretch", hide_index=True)
+
 
 # ===========================================================================
 # TAB 4 — Laboratório Seguro de Visualização (Hex / ASCII em RAM)
@@ -550,100 +526,48 @@ with tab4:
     st.html(
         "<div class='ml-tab-heading'>Laboratório Seguro de Visualização (MalwareBazaar + Hex / ASCII)</div>"
         f"<div class='ml-tab-meta'>{status_dot_html(lab.data_mode, lab_level)}</div>"
-        f"<div class='security-line'>{SVG_SHIELD_LOCK}<span>{html.escape(lab.security_banner)}</span></div>"
     )
 
     if lab.available and lab.buffer_size > 0:
+        render_lab_explorer(lab)
         if lab.note:
             st.caption(lab.note)
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Arquivo / Assinatura", str(lab.metadata.get("file_name", "N/D")), str(lab.metadata.get("signature", "")))
-        m2.metric("Tamanho em Memória", f"{lab.buffer_size:,} bytes")
-        m3.metric("Strings ASCII Extraídas", f"{lab.all_ascii_strings_count}")
-        m4.metric("Strings Suspeitas", f"{len(lab.suspicious_strings)}")
 
-        sig_part = (
-            f" · <strong>Assinatura:</strong> {html.escape(str(lab.metadata.get('code_signature')))}"
-            if lab.metadata.get("code_signature")
-            else ""
-        )
-        ref_part = (
-            f" · <a href='{html.escape(str(lab.metadata.get('reference_url')))}' target='_blank' "
-            f"style='color:var(--ml-blue);font-weight:600;text-decoration:none;'>MalwareBazaar{SVG_LINK_EXT}</a>"
-            if lab.metadata.get("reference_url")
-            else ""
-        )
-        st.html(
-            "<div class='soc-card' style='padding:0.65rem 1rem;font-size:0.84rem;'>"
-            f"<strong>Formato (Magic Bytes):</strong> <span style='color:var(--ml-navy);font-family:JetBrains Mono,monospace;font-weight:600;'>{html.escape(lab.binary_magic)}</span>"
-            f"{sig_part}{ref_part}</div>"
-        )
-
-        legend_html = "".join(
-            f"<span style='display:inline-block;background:var(--term-bg);color:{colors['text']};"
-            f"border:1px solid {colors['border']};border-radius:4px;padding:0.14rem 0.52rem;"
-            f"font-size:0.74rem;margin:0 0.35rem 0.4rem 0;'>{html.escape(cat)}</span>"
-            for cat, colors in CATEGORY_COLORS.items()
-        )
-        st.html(f"<div>{legend_html}</div>")
-
-        ctrl1, ctrl2, ctrl3 = st.columns([3.2, 2.2, 1.4])
-        with ctrl1:
-            if lab.suspicious_strings:
-                jump_options = ["Início do arquivo (0x00000000)"] + [
-                    f"0x{h.offset:06X} - [{h.category}] {h.defanged_value[:56]}"
-                    for h in lab.suspicious_strings
-                ]
-                selected_jump = st.selectbox(
-                    "Ir para string suspeita no Hex/ASCII:",
-                    options=jump_options,
-                    index=0,
-                )
-                if selected_jump != jump_options[0]:
-                    chosen_idx = jump_options.index(selected_jump) - 1
-                    st.session_state["hex_offset"] = (lab.suspicious_strings[chosen_idx].offset // 16) * 16
-                else:
-                    st.session_state["hex_offset"] = 0
-        with ctrl3:
-            window_bytes = st.selectbox("Janela (bytes)", options=[256, 512, 1024], index=1)
-        with ctrl2:
-            max_off = max(0, ((lab.buffer_size - 1) // 16) * 16)
-            if max_off > 0:
-                current_off = min(st.session_state.get("hex_offset", 0), max_off)
-                chosen_off = st.slider(
-                    "Offset (bytes)",
-                    min_value=0,
-                    max_value=max_off,
-                    value=current_off,
-                    step=16,
-                )
-            else:
-                chosen_off = 0
-
-        hex_html = render_hex_ascii_html(
-            data=lab.raw_bytes,
-            hits=lab.suspicious_strings,
-            start_offset=chosen_off,
-            num_bytes=window_bytes,
-        )
-        st.html(hex_html)
-
-        st.html("<div style='height:0.8rem;'></div>")
-        st.markdown("**Strings suspeitas extraídas (defanged)**")
         if lab.suspicious_strings:
-            all_cats = sorted({h.category for h in lab.suspicious_strings})
-            chosen_cats = st.multiselect("Filtrar por categoria:", options=all_cats, default=all_cats)
-            filtered_rows = [
-                {
-                    "Offset (Hex)": f"0x{h.offset:08X}",
-                    "Categoria": h.category,
-                    "String Detectada (Defanged)": h.defanged_value,
-                    "Tamanho": f"{h.length} B",
-                }
-                for h in lab.suspicious_strings
-                if h.category in chosen_cats
-            ]
-            st.dataframe(filtered_rows, width="stretch", hide_index=True)
+            with st.expander("Tabela dos achados suspeitos (para copiar ou exportar)", expanded=False):
+                st.dataframe(
+                    [
+                        {
+                            "Offset (Hex)": f"0x{h.offset:08X}",
+                            "Categoria": h.category,
+                            "Codificação": h.encoding,
+                            "String (defanged)": h.defanged_value,
+                            "Tamanho": f"{h.length} B",
+                        }
+                        for h in lab.suspicious_strings
+                    ],
+                    width="stretch",
+                    hide_index=True,
+                )
+
+        if lab.extracted_strings:
+            with st.expander(
+                f"Todas as strings ASCII / UTF-16LE extraídas ({len(lab.extracted_strings)} exibidas de {lab.all_ascii_strings_count})",
+                expanded=False,
+            ):
+                st.dataframe(
+                    [
+                        {
+                            "Offset (Hex)": f"0x{s.offset:08X}",
+                            "Codificação": s.encoding,
+                            "String (defanged)": s.defanged_value,
+                            "Tamanho": f"{s.length} B",
+                        }
+                        for s in lab.extracted_strings
+                    ],
+                    width="stretch",
+                    hide_index=True,
+                )
 
         with st.expander("Metadados completos da amostra", expanded=False):
             st.json(lab.metadata)
@@ -664,7 +588,30 @@ with tab4:
             with st.expander("Metadados obtidos ao vivo no MalwareBazaar", expanded=True):
                 st.json(lab.metadata)
 
+    st.html(f"<div class='security-line'>{SVG_SHIELD_LOCK}<span>{html.escape(lab.security_banner)}</span></div>")
     st.markdown("---")
+    if secrets.has_abusech:
+        with st.expander("Testar com amostra real recente do MalwareBazaar (1 clique)", expanded=False):
+            st.caption(
+                "Carrega hashes recém-submetidos ao MalwareBazaar (Windows PE, Linux ELF, scripts, etc.) "
+                "para inspecionar ao vivo em memória RAM no explorador Hex/ASCII."
+            )
+            if st.button("Carregar amostras recentes do MalwareBazaar", key="lab_fetch_recent_btn"):
+                st.session_state["mb_recent_samples"] = fetch_recent_malwarebazaar_samples(secrets, limit=6)
+            recent_samples = st.session_state.get("mb_recent_samples") or []
+            if recent_samples:
+                for row_start in range(0, len(recent_samples), 2):
+                    cols = st.columns(2)
+                    for idx, item in enumerate(recent_samples[row_start : row_start + 2]):
+                        label = f"{item['signature']} · {item['file_type']} ({item['sha256'][:10]}…)"
+                        cols[idx].button(
+                            label,
+                            key=f"lab_recent_{item['sha256'][:12]}",
+                            width="stretch",
+                            on_click=_queue_preset_ioc,
+                            args=(item["sha256"],),
+                        )
+
     with st.expander("Analisar arquivo local ou .zip (senha infected) em memória RAM", expanded=not lab.available):
         st.caption(
             "Envie qualquer artefato suspeito ou .zip baixado do MalwareBazaar (até 8 MB). "
@@ -691,7 +638,6 @@ with tab4:
                 updated_soc = generate_soc_artifacts(ioc, consensus, campaign, uploaded_lab)
                 st.session_state["pipeline_result"]["lab"] = uploaded_lab
                 st.session_state["pipeline_result"]["soc"] = updated_soc
-                st.session_state["hex_offset"] = 0
                 st.rerun()
 
 
