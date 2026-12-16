@@ -266,20 +266,27 @@ def test_animated_hero_assets_embedded():
     assert "unsafe_allow_html" not in (ROOT / "app.py").read_text(encoding="utf-8")
     assert "unsafe_allow_html" not in (ROOT / "core" / "ui_landing.py").read_text(encoding="utf-8")
 
-    # Verify Base64 3D van hero with WebLove parallax, multiply blend, float & specular sheen
+    # Both official PNG files must exist in assets/
+    assert (ROOT / "assets" / "mercado_malware_van.png").exists()
+    assert (ROOT / "assets" / "entregador_mercado_malware.png").exists()
+
+    # Verify Base64 Hero 3D van (mercado_malware_van.png)
     van_html = build_3d_van_hero_html()
     assert "data:image/png;base64," in van_html
+    assert "background: transparent" in van_html
     assert "mix-blend-mode: multiply" in van_html
     assert "perspective: 1200px" in van_html
     assert "transform-style: preserve-3d" in van_html
+    assert "@keyframes float" in van_html
     assert "requestAnimationFrame" in van_html
     assert "ground-shadow" in van_html
-    assert "specular-sheen" in van_html
     assert "rotateX" in van_html and "rotateY" in van_html
+    assert "Mova o cursor para interagir com o modelo 3D" in van_html
 
-    # Verify editorial typography + flat primary blue + reduced motion
+    # Verify CSS rules + engine drive animation + flat primary blue + reduced motion
     assert "Space Grotesk" in GLOBAL_DESIGN_CSS
     assert "JetBrains Mono" in GLOBAL_DESIGN_CSS
+    assert "@keyframes drive" in GLOBAL_DESIGN_CSS
     assert "#3483FA" in GLOBAL_DESIGN_CSS
     assert "#2968C8" in GLOBAL_DESIGN_CSS
     assert "prefers-reduced-motion" in GLOBAL_DESIGN_CSS
@@ -287,16 +294,20 @@ def test_animated_hero_assets_embedded():
     assert "#ffffff" not in GLOBAL_DESIGN_CSS.lower()
     assert "border-left: 4px" not in GLOBAL_DESIGN_CSS
 
-    # Verify 5-stop Mercado Livre yellow delivery van loader + compact arrival strip
-    loader_html = build_delivery_loader_html(3, "Lab RAM", "kys[.]li")
-    assert "ml-van-svg" in loader_html
-    assert "ml-road-dashes" in loader_html
-    for stop in ("Triagem", "Consenso", "Campanha", "Lab RAM", "SOC"):
-        assert stop in loader_html
+    # Verify 5-stop official courier PNG loader (20%..100%) + compact arrival strip
+    for idx, (stop_name, pct) in enumerate([
+        ("Triagem", 20), ("Consenso", 40), ("Campanha", 60), ("Lab RAM", 80), ("SOC", 100)
+    ]):
+        loader_html = build_delivery_loader_html(idx, f"Etapa {stop_name}", "kys[.]li")
+        assert "data:image/png;base64," in loader_html
+        assert "ml-courier-img" in loader_html
+        assert "ml-courier-bubble" in loader_html
+        assert f"{pct}%" in loader_html
+        assert stop_name in loader_html
 
     done_html = build_delivery_complete_html(1.2, "kys[.]li", "VALIDADO (Alta Confiança)")
+    assert "data:image/png;base64," in done_html
     assert "Dossiê entregue" in done_html
-    assert "ml-dossier-drop" in done_html
     assert "1.2s" in done_html
 
 

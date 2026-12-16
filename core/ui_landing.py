@@ -1,32 +1,30 @@
-"""Josi Analyzer Malware Web — Interactive 3D Hero (Three.js + GSAP) & Andes Design System.
+"""Josi Analyzer Malware Web — Official Mercado Malware Visuals + Impeccable Design System.
 
-Engineered for a 'Sites That Move' first-screen experience:
-- Removes default Streamlit header/menu/footer chrome and any duplicate yellow banners.
-- Single minimalist top navbar (project name left + discreet 'Investigar Phexia' action right).
-- Real interactive Three.js 3D sculpture: studio-lit Mercado Livre yellow (#FFE600) geometric
-  dossier package with navy (#2D3277) straps and 3D orbital hash/data rings that smoothly
-  follow cursor (lerp) and react on hover with a GSAP luminous pulse.
-- Editorial typography: Space Grotesk (display) + Inter (reading) + JetBrains Mono (hashes/code).
-- Staggered entrance choreography + 5-stop Mercado Livre yellow delivery truck animation
-  (Triagem -> Consenso -> Campanha -> Lab RAM -> SOC) rendered 100% via st.html().
+Integrates the two official PNG assets from assets/:
+1. assets/mercado_malware_van.png          -> Interactive 3D Hero (WebLove parallax + float + multiply blend)
+2. assets/entregador_mercado_malware.png   -> 5-stage Delivery Track (20%..100%) + Compact Arrival Strip
+
+100% rendered via st.html() and st.components.v1.html() with Base64 PNG data URIs
+so Streamlit Community Cloud renders seamlessly with zero broken paths or raw HTML tags.
 """
 
 from __future__ import annotations
 
 import base64
 import html
+import io
 from pathlib import Path
 from typing import Callable
 
+from PIL import Image
 import streamlit as st
 import streamlit.components.v1 as components
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
-VAN_ASSET_PATH = ASSETS_DIR / "mercado_malware_van.png"
+HERO_VAN_PATH = ASSETS_DIR / "mercado_malware_van.png"
+COURIER_VAN_PATH = ASSETS_DIR / "entregador_mercado_malware.png"
 
-# ---------------------------------------------------------------------------
-# Consistent 1.75px-stroke inline SVGs
-# ---------------------------------------------------------------------------
+# Consistent 1.75px-stroke utility icons (links & RAM security lock only)
 SVG_LINK_EXT = (
     "<svg width='13' height='13' viewBox='0 0 16 16' fill='none' "
     "stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' "
@@ -42,74 +40,13 @@ SVG_SHIELD_LOCK = (
     "<path d='M6 8.2l1.4 1.4L10.3 6.6'/></svg>"
 )
 
-# Animated Yellow Mercado Livre Delivery Van SVG (5-stage loading track)
-SVG_DELIVERY_VAN = (
-    "<svg class='ml-van-svg' width='94' height='46' viewBox='0 0 108 54' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>"
-    "<line class='ml-slip-1' x1='2' y1='16' x2='14' y2='16' stroke='oklch(27.5% 0.092 268 / 0.35)' stroke-width='1.8' stroke-linecap='round'/>"
-    "<line class='ml-slip-2' x1='6' y1='24' x2='15' y2='24' stroke='#3483FA' stroke-opacity='0.55' stroke-width='1.8' stroke-linecap='round'/>"
-    "<line class='ml-slip-3' x1='1' y1='31' x2='12' y2='31' stroke='oklch(27.5% 0.092 268 / 0.25)' stroke-width='1.8' stroke-linecap='round'/>"
-    "<g class='ml-van-body'>"
-    "<rect x='18' y='7' width='50' height='31' rx='4' fill='oklch(92.2% 0.192 98.5)' stroke='oklch(27.5% 0.092 268)' stroke-width='2'/>"
-    "<path d='M19 32H67V35C67 36.6569 65.6569 38 64 38H22C20.3431 38 19 36.6569 19 35V32Z' fill='oklch(27.5% 0.092 268)'/>"
-    "<rect x='29' y='13' width='18' height='14' rx='2.2' fill='oklch(99.2% 0.004 95)' stroke='oklch(27.5% 0.092 268)' stroke-width='1.6'/>"
-    "<path d='M29 18H47M38 13V27' stroke='#3483FA' stroke-width='1.6'/>"
-    "<path d='M52 17H62M54 22H62' stroke='oklch(27.5% 0.092 268)' stroke-width='1.75' stroke-linecap='round'/>"
-    "<path d='M68 14H83.2C85.1 14 86.8 15.1 87.6 16.8L93.5 27.6C93.9 28.4 94.1 29.2 94.1 30.1V35C94.1 36.6569 92.7569 38 91.1 38H68V14Z' fill='oklch(92.2% 0.192 98.5)' stroke='oklch(27.5% 0.092 268)' stroke-width='2' stroke-linejoin='round'/>"
-    "<path d='M72 17.8H82.2L88 27.2H72V17.8Z' fill='oklch(95.2% 0.026 254)' stroke='oklch(27.5% 0.092 268)' stroke-width='1.6' stroke-linejoin='round'/>"
-    "<circle cx='77.2' cy='22.1' r='2.1' fill='oklch(27.5% 0.092 268)'/>"
-    "<path d='M74.2 27.2C74.5 25.4 75.8 24.6 77.2 24.6C78.7 24.6 79.9 25.4 80.2 27.2' fill='oklch(27.5% 0.092 268)'/>"
-    "<rect x='90' y='30.5' width='4' height='3.2' rx='1' fill='oklch(99.2% 0.004 95)' stroke='oklch(27.5% 0.092 268)' stroke-width='1.2'/>"
-    "<rect x='92' y='34.8' width='4.5' height='3.2' rx='1' fill='oklch(27.5% 0.092 268)'/>"
-    "</g>"
-    "<g class='ml-wheel-rear'>"
-    "<circle cx='34' cy='41' r='7.5' fill='oklch(23.5% 0.026 265)' stroke='oklch(99.2% 0.004 95)' stroke-width='1.7'/>"
-    "<circle cx='34' cy='41' r='2.7' fill='oklch(92.2% 0.192 98.5)'/>"
-    "<line x1='34' y1='35' x2='34' y2='47' stroke='oklch(74% 0.02 260)' stroke-width='1.2'/>"
-    "<line x1='28' y1='41' x2='40' y2='41' stroke='oklch(74% 0.02 260)' stroke-width='1.2'/>"
-    "</g>"
-    "<g class='ml-wheel-front'>"
-    "<circle cx='80' cy='41' r='7.5' fill='oklch(23.5% 0.026 265)' stroke='oklch(99.2% 0.004 95)' stroke-width='1.7'/>"
-    "<circle cx='80' cy='41' r='2.7' fill='oklch(92.2% 0.192 98.5)'/>"
-    "<line x1='80' y1='35' x2='80' y2='47' stroke='oklch(74% 0.02 260)' stroke-width='1.2'/>"
-    "<line x1='74' y1='41' x2='86' y2='41' stroke='oklch(74% 0.02 260)' stroke-width='1.2'/>"
-    "</g>"
-    "</svg>"
-)
-
-SVG_DESTINATION_PIN = (
-    "<svg width='20' height='26' viewBox='0 0 24 32' fill='none' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>"
-    "<path d='M12 2C6.8 2 2.6 6.2 2.6 11.4C2.6 18.4 12 30 12 30C12 30 21.4 18.4 21.4 11.4C21.4 6.2 17.2 2 12 2Z' fill='#3483FA' stroke='oklch(27.5% 0.092 268)' stroke-width='1.6'/>"
-    "<circle cx='12' cy='11.4' r='3.8' fill='oklch(99.2% 0.004 95)'/>"
-    "</svg>"
-)
-
-SVG_DELIVERED_VAN_COMPACT = (
-    "<svg class='ml-arrival-svg' width='58' height='26' viewBox='0 0 116 52' fill='none' xmlns='http://www.w3.org/2000/svg' style='flex-shrink:0;' aria-hidden='true'>"
-    "<g class='ml-van-parked'>"
-    "<rect x='4' y='10' width='44' height='27' rx='4' fill='oklch(92.2% 0.192 98.5)' stroke='oklch(27.5% 0.092 268)' stroke-width='2.4'/>"
-    "<path d='M48 16H61.5C63.1 16 64.6 17 65.3 18.4L70.4 28C70.7 28.6 70.9 29.4 70.9 30.1V34C70.9 35.7 69.5 37 67.9 37H48V16Z' fill='oklch(92.2% 0.192 98.5)' stroke='oklch(27.5% 0.092 268)' stroke-width='2.4' stroke-linejoin='round'/>"
-    "<path d='M51.5 19.5H60.5L65.4 27.5H51.5V19.5Z' fill='oklch(95.2% 0.026 254)' stroke='oklch(27.5% 0.092 268)' stroke-width='1.8'/>"
-    "<circle cx='18' cy='39' r='6.5' fill='oklch(23.5% 0.026 265)'/>"
-    "<circle cx='18' cy='39' r='2.2' fill='oklch(92.2% 0.192 98.5)'/>"
-    "<circle cx='58' cy='39' r='6.5' fill='oklch(23.5% 0.026 265)'/>"
-    "<circle cx='58' cy='39' r='2.2' fill='oklch(92.2% 0.192 98.5)'/>"
-    "</g>"
-    "<g class='ml-dossier-drop'>"
-    "<rect x='82' y='18' width='26' height='20' rx='3' fill='oklch(99.2% 0.004 95)' stroke='oklch(46.5% 0.152 152)' stroke-width='2.2'/>"
-    "<path d='M82 24.5H108M95 18V38' stroke='oklch(46.5% 0.152 152 / 0.45)' stroke-width='1.6'/>"
-    "<circle cx='104' cy='18' r='7' fill='oklch(46.5% 0.152 152)'/>"
-    "<path d='M100.8 18.2L103 20.4L107.4 15.8' stroke='oklch(99.2% 0.004 95)' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/>"
-    "</g>"
-    "</svg>"
-)
-
-# Exact 5 real pipeline stops for the delivery truck
+# Exact 5 pipeline stops (20% -> 40% -> 60% -> 80% -> 100%)
 DELIVERY_ROUTE_STOPS = [
-    ("Triagem", 16),
-    ("Consenso", 38),
-    ("Campanha", 60),
-    ("Lab RAM", 80),
-    ("SOC", 96),
+    ("Triagem", 20, "Despachando Triagem..."),
+    ("Consenso", 40, "Consultando Consenso..."),
+    ("Campanha", 60, "Despachando Campanha..."),
+    ("Lab RAM", 80, "Inspecionando Lab RAM..."),
+    ("SOC", 100, "Entregando dossiê SOC..."),
 ]
 
 
@@ -117,12 +54,12 @@ GLOBAL_DESIGN_CSS = """<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 :root {
-    --ml-yellow: oklch(92.2% 0.192 98.5);
+    --ml-yellow: #FFE600;
     --ml-yellow-rule: oklch(84.0% 0.150 96.5);
     --ml-blue: #3483FA;
     --ml-blue-hover: #2968C8;
     --ml-blue-tint: oklch(95.4% 0.024 254.0);
-    --ml-navy: oklch(26.5% 0.088 268.0);
+    --ml-navy: #2D3277;
     --ml-ink-on-yellow: oklch(22.5% 0.062 268.0);
 
     --bg-canvas: #F5F4F0;
@@ -172,7 +109,7 @@ html, body, [class*="css"] {
     color: var(--ink-primary);
 }
 
-/* Remove Streamlit default chrome & sidebar globally on every screen */
+/* Remove Streamlit default chrome & sidebar globally */
 #MainMenu,
 footer,
 header[data-testid="stHeader"],
@@ -231,7 +168,7 @@ button[data-testid="stSidebarCollapsedControl"],
     border-color: #2968C8 !important;
 }
 
-/* Discreet link-styled buttons (navbar + inline search shortcuts, zero big boxes) */
+/* Discreet link-styled buttons (navbar + inline search shortcuts) */
 .st-key-landing_nav_phexia button,
 .st-key-ws_nav_home button {
     background: transparent !important;
@@ -282,7 +219,7 @@ button[data-testid="stSidebarCollapsedControl"],
     white-space: nowrap;
 }
 
-/* Clean Flat Search Input */
+/* Search Input */
 .stTextInput input {
     background: var(--bg-surface) !important;
     border: 1px solid var(--border-strong) !important;
@@ -323,16 +260,16 @@ button[data-testid="stSidebarCollapsedControl"],
     border-bottom: 2px solid var(--ml-blue) !important;
 }
 
-/* Staggered Editorial Entrance Choreography */
+/* Staggered Editorial Entrance */
 @keyframes editorialReveal {
-    from { opacity: 0; transform: translateY(18px); }
+    from { opacity: 0; transform: translateY(16px); }
     to   { opacity: 1; transform: translateY(0); }
 }
-.reveal-1 { animation: editorialReveal 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both; }
-.reveal-2 { animation: editorialReveal 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both; }
-.reveal-3 { animation: editorialReveal 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both; }
+.reveal-1 { animation: editorialReveal 0.58s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both; }
+.reveal-2 { animation: editorialReveal 0.64s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both; }
+.reveal-3 { animation: editorialReveal 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.20s both; }
 
-/* Single Minimalist Landing Navbar (clean canvas, thin bottom rule, no yellow box, no 'JA' icon) */
+/* Single Minimalist Navbar */
 .landing-nav-title {
     font-family: 'Space Grotesk', sans-serif;
     font-size: 1.08rem;
@@ -355,10 +292,10 @@ button[data-testid="stSidebarCollapsedControl"],
 .landing-nav-rule {
     height: 1px;
     background: var(--border-line);
-    margin: 0.45rem 0 1.8rem 0;
+    margin: 0.45rem 0 1.65rem 0;
 }
 
-/* Editorial Hero Typography (Space Grotesk Display + Inter Reading) */
+/* Hero Typography */
 .hero-h1 {
     font-family: 'Space Grotesk', sans-serif;
     font-size: var(--role-display);
@@ -384,37 +321,6 @@ button[data-testid="stSidebarCollapsedControl"],
     margin: 0.45rem 0 1.2rem 0;
 }
 
-/* Single Flat Workspace Top Bar (no double yellow bar, no rounded floating banner) */
-.ws-topbar {
-    border-bottom: 1px solid var(--border-line);
-    padding: 0.25rem 0 0.85rem 0;
-    margin-bottom: 1.15rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-.ws-brand-name {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 1.24rem;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    color: var(--ml-navy);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-.ws-brand-sub {
-    font-size: 0.84rem;
-    color: var(--ink-secondary);
-}
-.ws-brand-owner {
-    font-size: 0.81rem;
-    font-weight: 600;
-    color: var(--ink-muted);
-}
-
 /* Discreet Inline Status Indicator */
 .status-inline {
     display: inline-flex;
@@ -432,7 +338,7 @@ button[data-testid="stSidebarCollapsedControl"],
 .dot-info  { background: var(--ml-blue); }
 .dot-muted { background: var(--ink-muted); }
 
-/* Compact Horizontal Metadata Strip (1px vertical dividers, no stacked cards) */
+/* Compact Horizontal Metadata Strip (1px vertical dividers) */
 .meta-strip {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -451,90 +357,202 @@ button[data-testid="stSidebarCollapsedControl"],
     .meta-cell { border-right: none; padding: 0.15rem 0.5rem 0.15rem 0; }
 }
 
-/* Compact (~56px) Mercado Livre Arrival Strip */
+/* -------------------------------------------------------------------
+   Official Delivery Courier Track (assets/entregador_mercado_malware.png)
+------------------------------------------------------------------- */
+.ml-delivery-stage {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 8px;
+    padding: 1rem 1.25rem 1.1rem 1.25rem;
+    margin: 0.75rem 0 1rem 0;
+}
+.ml-delivery-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+}
+.ml-delivery-headline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--ml-navy);
+}
+.ml-delivery-ioc {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.80rem;
+    color: var(--ink-secondary);
+}
+.ml-road-wrap {
+    position: relative;
+    height: 108px;
+    background: linear-gradient(
+        180deg,
+        oklch(97.8% 0.012 95.0) 0%,
+        oklch(97.8% 0.012 95.0) 78%,
+        oklch(88.5% 0.012 260.0) 78%,
+        oklch(88.5% 0.012 260.0) 100%
+    );
+    border: 1px solid var(--border-line);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+}
+.ml-road-dashes {
+    position: absolute;
+    left: 0;
+    right: -120px;
+    bottom: 9px;
+    height: 3px;
+    background-image: repeating-linear-gradient(
+        90deg,
+        oklch(99.2% 0.003 95.0) 0px,
+        oklch(99.2% 0.003 95.0) 18px,
+        transparent 18px,
+        transparent 36px
+    );
+    animation: mlRoadScroll 0.48s linear infinite;
+}
+@keyframes mlRoadScroll {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-36px); }
+}
+.ml-courier-mover {
+    position: absolute;
+    bottom: 10px;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: left 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ml-courier-bubble {
+    background: var(--bg-surface);
+    color: var(--ml-navy);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 0.16rem 0.62rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+    margin-bottom: 2px;
+    box-shadow: 0 2px 6px oklch(22.5% 0.022 265.0 / 0.08);
+}
+.ml-courier-img {
+    height: 66px;
+    width: auto;
+    display: block;
+    mix-blend-mode: multiply;
+    animation: drive 0.38s ease-in-out infinite;
+    user-select: none;
+    pointer-events: none;
+}
+@keyframes drive {
+    0%, 100% { transform: translateY(0px) rotate(0deg); }
+    50%      { transform: translateY(-1.8px) rotate(-0.4deg); }
+}
+
+.ml-route-stops {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.45rem;
+    margin-bottom: 0.55rem;
+}
+.ml-stop {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+    padding: 0.32rem 0.5rem;
+    border-radius: 4px;
+    border: 1px solid var(--border-line);
+    background: var(--bg-canvas);
+    text-align: center;
+}
+.ml-stop-done {
+    color: var(--sem-green);
+    border-color: oklch(82.0% 0.080 152.0);
+    font-weight: 600;
+}
+.ml-stop-active {
+    color: var(--ml-ink-on-yellow);
+    background: #FFE600;
+    border-color: var(--ml-yellow-rule);
+    font-weight: 700;
+}
+.ml-delivery-track {
+    height: 4px;
+    background: var(--bg-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 0.4rem;
+}
+.ml-delivery-fill {
+    height: 100%;
+    background: var(--ml-blue);
+    border-radius: 999px;
+    transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ml-delivery-step-text {
+    font-size: 0.83rem;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Compact Arrival Bar (~56px) using official entregador_mercado_malware.png */
 .ml-delivered-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.9rem;
     min-height: 54px;
     max-height: 64px;
-    padding: 0.55rem 1rem;
+    padding: 0.45rem 1rem;
     margin: 0.55rem 0 0.35rem 0;
     background: var(--bg-surface);
     border: 1px solid var(--border-line);
     border-radius: 6px;
     animation: mlArrivalIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-@keyframes mlArrivalIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-.ml-van-parked { animation: mlVanRollIn 0.48s cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes mlVanRollIn { from { transform: translateX(-14px); opacity: 0.25; } to { transform: translateX(0); opacity: 1; } }
-.ml-dossier-drop { transform-origin: 95px 28px; animation: mlDossierPop 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both; }
-@keyframes mlDossierPop { 0% { opacity: 0; transform: translateY(-8px) scale(0.85); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
-.ml-delivered-center { flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; font-size: 0.88rem; font-weight: 500; color: var(--ink-primary); min-width: 0; }
-.ml-delivered-hash { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; font-weight: 600; color: var(--ml-navy); }
-.ml-delivered-sep { color: var(--border-strong); }
-.ml-delivered-time { font-size: 0.82rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-muted); white-space: nowrap; }
-
-/* Live 5-Stop Mercado Livre Delivery Van Loader */
-.ml-delivery-stage {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-line);
-    border-radius: 8px;
-    padding: 1rem 1.25rem;
-    margin: 0.75rem 0 1rem 0;
+@keyframes mlArrivalIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
 }
-.ml-delivery-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem; }
-.ml-delivery-headline { font-family: 'Space Grotesk', sans-serif; font-size: 0.98rem; font-weight: 700; color: var(--ml-navy); }
-.ml-delivery-ioc { font-family: 'JetBrains Mono', monospace; font-size: 0.80rem; color: var(--ink-secondary); }
-.ml-road-wrap {
-    position: relative;
-    height: 58px;
-    background: linear-gradient(180deg, oklch(97.2% 0.022 98.0) 0%, oklch(97.2% 0.022 98.0) 76%, oklch(88.5% 0.012 260.0) 76%, oklch(88.5% 0.012 260.0) 100%);
-    border: 1px solid var(--border-line);
-    border-radius: 6px;
-    overflow: hidden;
-    margin-bottom: 0.7rem;
+.ml-delivered-van-img {
+    height: 36px;
+    width: auto;
+    display: block;
+    mix-blend-mode: multiply;
+    flex-shrink: 0;
 }
-.ml-road-dashes {
-    position: absolute; left: 0; right: -120px; bottom: 5px; height: 3px;
-    background-image: repeating-linear-gradient(90deg, oklch(99.2% 0.003 95.0) 0px, oklch(99.2% 0.003 95.0) 16px, transparent 16px, transparent 32px);
-    animation: mlRoadScroll 0.5s linear infinite;
-}
-@keyframes mlRoadScroll { from { transform: translateX(0); } to { transform: translateX(-32px); } }
-.ml-dest-pin { position: absolute; right: 14px; bottom: 13px; z-index: 1; }
-.ml-truck-mover { position: absolute; bottom: 5px; left: 0; z-index: 2; transition: left 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
-.ml-van-body { animation: mlVanBounce 0.44s ease-in-out infinite; }
-@keyframes mlVanBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.4px); } }
-.ml-wheel-rear  { transform-origin: 34px 41px; animation: mlWheelSpin 0.44s linear infinite; }
-.ml-wheel-front { transform-origin: 80px 41px; animation: mlWheelSpin 0.44s linear infinite; }
-@keyframes mlWheelSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.ml-slip-1, .ml-slip-2, .ml-slip-3 { animation: mlSlipPulse 0.54s ease-in-out infinite; }
-.ml-slip-2 { animation-delay: 0.16s; }
-.ml-slip-3 { animation-delay: 0.32s; }
-@keyframes mlSlipPulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.85; } }
-
-.ml-route-stops {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 0.4rem;
-    margin-bottom: 0.55rem;
-}
-.ml-stop {
-    font-size: 0.77rem;
+.ml-delivered-center {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    font-size: 0.88rem;
     font-weight: 500;
-    color: var(--ink-muted);
-    padding: 0.30rem 0.45rem;
-    border-radius: 4px;
-    border: 1px solid var(--border-line);
-    background: var(--bg-canvas);
-    text-align: center;
+    color: var(--ink-primary);
+    min-width: 0;
 }
-.ml-stop-done { color: var(--sem-green); border-color: oklch(82.0% 0.080 152.0); font-weight: 600; }
-.ml-stop-active { color: var(--ml-ink-on-yellow); background: var(--ml-yellow); border-color: var(--ml-yellow-rule); font-weight: 700; }
-.ml-delivery-track { height: 4px; background: var(--bg-subtle); border-radius: 999px; overflow: hidden; margin-bottom: 0.4rem; }
-.ml-delivery-fill { height: 100%; background: var(--ml-blue); border-radius: 999px; transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
-.ml-delivery-step-text { font-size: 0.83rem; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.ml-delivered-hash {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ml-navy);
+}
+.ml-delivered-sep { color: var(--border-strong); }
+.ml-delivered-time {
+    font-size: 0.82rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
 
 @media (max-width: 720px) {
     .ml-route-stops { grid-template-columns: repeat(2, 1fr); }
@@ -542,15 +560,13 @@ button[data-testid="stSidebarCollapsedControl"],
 
 @media (prefers-reduced-motion: reduce) {
     .reveal-1, .reveal-2, .reveal-3,
-    .ml-road-dashes, .ml-van-body, .ml-wheel-rear, .ml-wheel-front,
-    .ml-slip-1, .ml-slip-2, .ml-slip-3,
-    .ml-delivered-bar, .ml-van-parked, .ml-dossier-drop {
+    .ml-road-dashes, .ml-courier-img, .ml-delivered-bar {
         animation: none !important;
         transition: none !important;
     }
 }
 
-/* Editorial Workflow Table & Workspace Surfaces */
+/* Workflow Table & Workspace Surfaces */
 .ml-divider-space { height: 1px; background: var(--border-line); margin: 2rem 0 1.75rem 0; }
 .ml-section-h2 { font-family: 'Space Grotesk', sans-serif; font-size: var(--role-section); font-weight: 700; letter-spacing: -0.025em; color: var(--ml-navy); margin: 0 0 0.6rem 0; }
 .ml-prose { font-size: 0.94rem; line-height: 1.65; color: var(--ink-secondary); max-width: 52ch; }
@@ -643,29 +659,53 @@ button[data-testid="stSidebarCollapsedControl"],
 
 
 @st.cache_data(show_spinner=False)
-def _load_van_data_uri(mtime_ns: int = 0) -> str:
-    """Read assets/mercado_malware_van.png and encode as a Base64 PNG data URI.
+def _load_png_data_uri(filename: str, max_dim: int, trim_alpha: bool, mtime_ns: int = 0) -> str:
+    """Read an official PNG from assets/, trim empty alpha margin in RAM, resize smoothly, and encode as Base64 PNG.
 
-    mtime_ns is passed as cache-buster so replacing the PNG updates immediately.
+    Never modifies the original file on disk; keeps WebSocket payloads fast on Streamlit Community Cloud.
     """
     _ = mtime_ns
-    if not VAN_ASSET_PATH.exists():
+    path = ASSETS_DIR / filename
+    if not path.exists():
         return ""
-    raw = VAN_ASSET_PATH.read_bytes()
-    b64 = base64.b64encode(raw).decode("ascii")
-    return f"data:image/png;base64,{b64}"
+    with Image.open(path) as im:
+        rgba = im.convert("RGBA")
+        if trim_alpha:
+            alpha = rgba.getchannel("A")
+            bbox = alpha.point(lambda p: 255 if p > 18 else 0).getbbox()
+            if bbox:
+                pad = 16
+                x0 = max(0, bbox[0] - pad)
+                y0 = max(0, bbox[1] - pad)
+                x1 = min(rgba.width, bbox[2] + pad)
+                y1 = min(rgba.height, bbox[3] + pad)
+                rgba = rgba.crop((x0, y0, x1, y1))
+        rgba.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        rgba.save(buf, format="PNG", optimize=True)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return f"data:image/png;base64,{b64}"
+
+
+def get_hero_van_uri() -> str:
+    mtime = HERO_VAN_PATH.stat().st_mtime_ns if HERO_VAN_PATH.exists() else 0
+    return _load_png_data_uri("mercado_malware_van.png", max_dim=900, trim_alpha=True, mtime_ns=mtime)
+
+
+def get_courier_van_uri(max_dim: int = 280) -> str:
+    mtime = COURIER_VAN_PATH.stat().st_mtime_ns if COURIER_VAN_PATH.exists() else 0
+    return _load_png_data_uri("entregador_mercado_malware.png", max_dim=max_dim, trim_alpha=True, mtime_ns=mtime)
 
 
 def build_3d_van_hero_html() -> str:
-    """Render the interactive WebLove-style 3D parallax + float + studio specular van hero.
+    """Render interactive 3D WebLove Hero using official assets/mercado_malware_van.png.
 
-    Uses Base64-embedded assets/mercado_malware_van.png with mix-blend-mode: multiply,
-    transparent/seamless canvas background, perspective: 1200px, preserve-3d, smooth
-    requestAnimationFrame lerp tilt (~10deg), synchronized elliptical ground shadow,
-    cursor-following studio sheen, and click dispatch micro-bounce.
+    - Transparent body/container + mix-blend-mode: multiply (zero white box).
+    - perspective: 1200px & transform-style: preserve-3d.
+    - Continuous vertical @keyframes float + synchronized elliptical ground shadow.
+    - Smooth requestAnimationFrame + lerp cursor tilt (rotateX/rotateY ~10 deg) + click micro-pulse.
     """
-    mtime = VAN_ASSET_PATH.stat().st_mtime_ns if VAN_ASSET_PATH.exists() else 0
-    van_uri = _load_van_data_uri(mtime)
+    van_uri = get_hero_van_uri()
 
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
@@ -678,7 +718,7 @@ def build_3d_van_hero_html() -> str:
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #F5F4F0;
+    background: transparent;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }}
   .scene {{
@@ -690,13 +730,26 @@ def build_3d_van_hero_html() -> str:
     align-items: center;
     justify-content: center;
     perspective: 1200px;
+    background: transparent;
     cursor: pointer;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }}
+  .float-wrap {{
+    width: min(92%, 440px);
+    transform-style: preserve-3d;
+    animation: float 4.6s ease-in-out infinite;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }}
+  @keyframes float {{
+    0%, 100% {{ transform: translateY(0px); }}
+    50%      {{ transform: translateY(-10px); }}
+  }}
   .van-rig {{
     position: relative;
-    width: min(92%, 470px);
+    width: 100%;
     transform-style: preserve-3d;
     will-change: transform;
     display: flex;
@@ -706,110 +759,82 @@ def build_3d_van_hero_html() -> str:
   .van-img {{
     width: 100%;
     height: auto;
-    max-height: 335px;
+    max-height: 350px;
     object-fit: contain;
     display: block;
     mix-blend-mode: multiply;
     pointer-events: none;
-    -webkit-mask-image: radial-gradient(ellipse 92% 88% at 50% 50%, black 78%, transparent 100%);
-    mask-image: radial-gradient(ellipse 92% 88% at 50% 50%, black 78%, transparent 100%);
-    transform: translateZ(24px);
-  }}
-  .specular-sheen {{
-    position: absolute;
-    inset: 6% 8%;
-    border-radius: 42%;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.35s ease;
-    mix-blend-mode: soft-light;
-    transform: translateZ(38px);
-    background: radial-gradient(
-      circle 170px at var(--mx, 50%) var(--my, 42%),
-      oklch(99% 0.04 98 / 0.85) 0%,
-      oklch(88% 0.09 250 / 0.28) 42%,
-      transparent 74%
-    );
-  }}
-  .scene.is-hover .specular-sheen {{
-    opacity: 0.9;
+    transform: translateZ(20px);
   }}
   .ground-shadow {{
-    width: min(64%, 290px);
-    height: 26px;
-    margin-top: 6px;
+    width: min(62%, 275px);
+    height: 22px;
+    margin-top: 2px;
     border-radius: 50%;
     background: radial-gradient(
       ellipse at center,
-      oklch(26.5% 0.088 268 / 0.22) 0%,
-      oklch(26.5% 0.088 268 / 0.09) 46%,
+      oklch(26.5% 0.088 268 / 0.18) 0%,
+      oklch(26.5% 0.088 268 / 0.07) 48%,
       transparent 74%
     );
     filter: blur(4px);
-    will-change: transform, opacity;
+    animation: shadowFloat 4.6s ease-in-out infinite;
     pointer-events: none;
+  }}
+  @keyframes shadowFloat {{
+    0%, 100% {{ transform: scale(1); opacity: 0.92; }}
+    50%      {{ transform: scale(0.86); opacity: 0.56; }}
   }}
   .subtle-hint {{
     position: absolute;
-    bottom: 6px;
+    bottom: 4px;
     left: 50%;
     transform: translateX(-50%);
     font-size: 11px;
     font-weight: 500;
-    color: oklch(44% 0.018 262 / 0.44);
+    color: oklch(44% 0.018 262 / 0.45);
     letter-spacing: 0.01em;
     pointer-events: none;
     white-space: nowrap;
   }}
+  @media (prefers-reduced-motion: reduce) {{
+    .float-wrap, .ground-shadow {{ animation: none !important; }}
+  }}
 </style>
 </head>
 <body>
-<div class="scene" id="scene" title="Clique para despachar">
-  <div class="van-rig" id="rig">
-    <img class="van-img" src="{van_uri}" alt="Van 3D de entrega de inteligência CTI" draggable="false" />
-    <div class="specular-sheen" id="sheen"></div>
+<div class="scene" id="scene">
+  <div class="float-wrap">
+    <div class="van-rig" id="rig">
+      <img class="van-img" src="{van_uri}" alt="Van 3D Mercado Malware" draggable="false" />
+    </div>
   </div>
   <div class="ground-shadow" id="shadow"></div>
-  <div class="subtle-hint">interaja com o cursor</div>
+  <div class="subtle-hint">Mova o cursor para interagir com o modelo 3D</div>
 </div>
 <script>
 (function () {{
   var scene = document.getElementById('scene');
   var rig = document.getElementById('rig');
-  var sheen = document.getElementById('sheen');
-  var shadow = document.getElementById('shadow');
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var target = {{ rx: 0, ry: 0, tx: 0, ty: 0 }};
   var current = {{ rx: 0, ry: 0, tx: 0, ty: 0 }};
-
-  // Click dispatch micro-bounce physics state
-  var dispatchStart = -1;
-  var dispatchDuration = 520;
-
-  scene.addEventListener('pointerenter', function () {{
-    scene.classList.add('is-hover');
-  }});
+  var pulseStart = -1;
+  var pulseDuration = 440;
 
   scene.addEventListener('pointermove', function (ev) {{
     if (reduced) return;
     var rect = scene.getBoundingClientRect();
-    var nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;   // -1 .. 1
-    var ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;   // -1 .. 1
-
+    var nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+    var ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;
     target.ry = nx * 10.5;
     target.rx = -ny * 9.5;
-    target.tx = nx * 8;
-    target.ty = ny * 5;
-
-    var px = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
-    var py = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
-    sheen.style.setProperty('--mx', px.toFixed(1) + '%');
-    sheen.style.setProperty('--my', py.toFixed(1) + '%');
+    target.tx = nx * 7;
+    target.ty = ny * 4;
   }});
 
   scene.addEventListener('pointerleave', function () {{
-    scene.classList.remove('is-hover');
     target.rx = 0;
     target.ry = 0;
     target.tx = 0;
@@ -818,68 +843,35 @@ def build_3d_van_hero_html() -> str:
 
   scene.addEventListener('click', function () {{
     if (reduced) return;
-    dispatchStart = performance.now();
+    pulseStart = performance.now();
   }});
 
-  function easeOutBack(t) {{
-    var c1 = 1.70158;
-    var c3 = c1 + 1;
-    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-  }}
-
-  function frame(now) {{
-    requestAnimationFrame(frame);
-
-    // Smooth lerp interpolation
+  function tick(now) {{
+    requestAnimationFrame(tick);
     var ease = 0.075;
     current.rx += (target.rx - current.rx) * ease;
     current.ry += (target.ry - current.ry) * ease;
     current.tx += (target.tx - current.tx) * ease;
     current.ty += (target.ty - current.ty) * ease;
 
-    var floatY = 0;
-    var floatPhase = 0;
-    if (!reduced) {{
-      var sec = now * 0.001;
-      floatPhase = Math.sin(sec * 1.65);
-      floatY = floatPhase * 8.5;
-    }}
-
-    // Click acceleration / dispatch micro-bounce
-    var kickX = 0;
-    var kickScale = 1;
-    var kickRoll = 0;
-    if (dispatchStart > 0) {{
-      var p = (now - dispatchStart) / dispatchDuration;
+    var scale = 1;
+    if (pulseStart > 0) {{
+      var p = (now - pulseStart) / pulseDuration;
       if (p >= 1) {{
-        dispatchStart = -1;
+        pulseStart = -1;
       }} else {{
-        // Brief anticipation then snappy forward surge & settle
-        var wave = Math.sin(p * Math.PI);
-        var surge = Math.sin(p * Math.PI * 2) * (1 - p);
-        kickX = surge * 18;
-        kickRoll = -surge * 3.2;
-        kickScale = 1 + wave * 0.055 * easeOutBack(Math.min(1, p * 1.4));
+        scale = 1 + Math.sin(p * Math.PI) * 0.055;
       }}
     }}
 
     rig.style.transform =
-      'translate3d(' + (current.tx + kickX).toFixed(2) + 'px, ' + (current.ty + floatY).toFixed(2) + 'px, 0) ' +
+      'translate3d(' + current.tx.toFixed(2) + 'px, ' + current.ty.toFixed(2) + 'px, 0) ' +
       'rotateX(' + current.rx.toFixed(2) + 'deg) ' +
       'rotateY(' + current.ry.toFixed(2) + 'deg) ' +
-      'rotateZ(' + kickRoll.toFixed(2) + 'deg) ' +
-      'scale(' + kickScale.toFixed(4) + ')';
-
-    // Synchronize elliptical ground shadow with float height & lateral shift
-    var shadowScale = 1 - (floatPhase * 0.09);
-    var shadowOpacity = 0.88 - (floatPhase * 0.22);
-    shadow.style.transform =
-      'translateX(' + ((current.tx + kickX) * 0.65).toFixed(2) + 'px) ' +
-      'scale(' + shadowScale.toFixed(3) + ', ' + (shadowScale * 0.96).toFixed(3) + ')';
-    shadow.style.opacity = Math.max(0.45, Math.min(1, shadowOpacity)).toFixed(3);
+      'scale(' + scale.toFixed(4) + ')';
   }}
 
-  requestAnimationFrame(frame);
+  requestAnimationFrame(tick);
 }})();
 </script>
 </body>
@@ -899,16 +891,18 @@ def status_dot_html(label: str, level: str = "neutral") -> str:
 
 
 def build_delivery_loader_html(active_stage: int, step_message: str, ioc_preview: str) -> str:
-    """Render the Mercado Livre yellow delivery van driving across the 5 real pipeline stops."""
+    """Render the official entregador_mercado_malware.png driving across 20%..100% pipeline stops."""
     idx = max(0, min(len(DELIVERY_ROUTE_STOPS) - 1, active_stage))
-    pct = DELIVERY_ROUTE_STOPS[idx][1]
-    truck_left = 3 + int((pct / 100.0) * 74)
+    _, pct, bubble_text = DELIVERY_ROUTE_STOPS[idx]
+    # Position van cleanly along the road from start (3%) to destination (76%)
+    van_left = 3 + int(((pct - 20) / 80.0) * 73)
     short_ioc = ioc_preview if len(ioc_preview) <= 44 else ioc_preview[:41] + "..."
+    courier_uri = get_courier_van_uri(max_dim=280)
 
     stops_html = "".join(
         f"<div class='{'ml-stop ml-stop-done' if i < idx else ('ml-stop ml-stop-active' if i == idx else 'ml-stop')}'>"
         f"{html.escape(stop_name)}</div>"
-        for i, (stop_name, _) in enumerate(DELIVERY_ROUTE_STOPS)
+        for i, (stop_name, _, _) in enumerate(DELIVERY_ROUTE_STOPS)
     )
 
     return (
@@ -919,8 +913,10 @@ def build_delivery_loader_html(active_stage: int, step_message: str, ioc_preview
         "</div>"
         "<div class='ml-road-wrap'>"
         "<div class='ml-road-dashes'></div>"
-        f"<div class='ml-dest-pin'>{SVG_DESTINATION_PIN}</div>"
-        f"<div class='ml-truck-mover' style='left:{truck_left}%;'>{SVG_DELIVERY_VAN}</div>"
+        f"<div class='ml-courier-mover' style='left:{van_left}%;'>"
+        f"<div class='ml-courier-bubble'>{html.escape(bubble_text)}</div>"
+        f"<img class='ml-courier-img' src='{courier_uri}' alt='Entregador Mercado Malware em rota' />"
+        "</div>"
         "</div>"
         f"<div class='ml-route-stops'>{stops_html}</div>"
         f"<div class='ml-delivery-track'><div class='ml-delivery-fill' style='width:{pct}%;'></div></div>"
@@ -935,7 +931,7 @@ def build_delivery_complete_html(
     consensus_status: str,
     badge_level: str = "success",
 ) -> str:
-    """Render a compact (~56px) horizontal Mercado Livre arrival strip (left van, center text, right time)."""
+    """Render the compact (~56px) arrival strip using the official entregador_mercado_malware.png."""
     short_ioc = ioc_defanged if len(ioc_defanged) <= 22 else f"{ioc_defanged[:12]}...{ioc_defanged[-6:]}"
     short_status = (
         "Validado"
@@ -943,9 +939,10 @@ def build_delivery_complete_html(
         else consensus_status
     )
     dot_html = status_dot_html(short_status, badge_level)
+    courier_mini_uri = get_courier_van_uri(max_dim=140)
     return (
         "<div class='ml-delivered-bar' role='status'>"
-        f"{SVG_DELIVERED_VAN_COMPACT}"
+        f"<img class='ml-delivered-van-img' src='{courier_mini_uri}' alt='Entregador Mercado Malware' />"
         "<div class='ml-delivered-center'>"
         "<span>Dossiê entregue para</span>"
         f"<span class='ml-delivered-hash'>{html.escape(short_ioc)}</span>"
@@ -963,8 +960,7 @@ def render_landing_page(
     on_search_ioc: Callable[[], None],
     on_quick_preset: Callable[[str], None],
 ) -> None:
-    """Render the interactive 'Sites That Move' landing page (Three.js 3D + GSAP reveal)."""
-    # Single Minimalist Top Navbar (no Streamlit header, no sidebar, no yellow floating banner)
+    """Render the clean landing page with the official interactive 3D Mercado Malware van."""
     nav_l, nav_r = st.columns([4.2, 1.3], vertical_alignment="center")
     with nav_l:
         st.html(
@@ -982,7 +978,6 @@ def render_landing_page(
         )
     st.html("<div class='landing-nav-rule'></div>")
 
-    # Split Hero: Staggered Editorial Copy + Search (Left) | Interactive Three.js 3D Package (Right)
     left_col, right_col = st.columns([1.05, 1.15], gap="large", vertical_alignment="center")
 
     with left_col:
@@ -1033,10 +1028,8 @@ def render_landing_page(
             )
 
     with right_col:
-        # Seamless Base64 3D van hero with WebLove parallax, float, specular sheen & click bounce
         components.html(build_3d_van_hero_html(), height=430, scrolling=False)
 
-    # Clean Asymmetric Workflow Index (Zero repetitive card grids)
     st.html("<div class='ml-divider-space'></div>")
     desc_col, table_col = st.columns([0.85, 1.45], gap="large")
 
