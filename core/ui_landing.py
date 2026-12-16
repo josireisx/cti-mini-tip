@@ -13,11 +13,16 @@ Engineered for a 'Sites That Move' first-screen experience:
 
 from __future__ import annotations
 
+import base64
 import html
+from pathlib import Path
 from typing import Callable
 
 import streamlit as st
 import streamlit.components.v1 as components
+
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+VAN_ASSET_PATH = ASSETS_DIR / "mercado_malware_van.png"
 
 # ---------------------------------------------------------------------------
 # Consistent 1.75px-stroke inline SVGs
@@ -637,308 +642,245 @@ button[data-testid="stSidebarCollapsedControl"],
 </style>"""
 
 
-def build_threejs_hero_html() -> str:
-    """Return a self-contained Three.js + GSAP interactive 3D hero scene (borderless, transparent canvas).
+@st.cache_data(show_spinner=False)
+def _load_van_data_uri(mtime_ns: int = 0) -> str:
+    """Read assets/mercado_malware_van.png and encode as a Base64 PNG data URI.
 
-    Models a studio-lit Mercado Livre yellow (#FFE600) geometric CTI dossier package with
-    navy (#2D3277) straps, surrounded by 3D orbital hash/data rings. Smooth cursor tracking
-    (lerp) + GSAP luminous hover pulse + tactile click spin.
+    mtime_ns is passed as cache-buster so replacing the PNG updates immediately.
     """
-    return """<!DOCTYPE html>
+    _ = mtime_ns
+    if not VAN_ASSET_PATH.exists():
+        return ""
+    raw = VAN_ASSET_PATH.read_bytes()
+    b64 = base64.b64encode(raw).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
+def build_3d_van_hero_html() -> str:
+    """Render the interactive WebLove-style 3D parallax + float + studio specular van hero.
+
+    Uses Base64-embedded assets/mercado_malware_van.png with mix-blend-mode: multiply,
+    transparent/seamless canvas background, perspective: 1200px, preserve-3d, smooth
+    requestAnimationFrame lerp tilt (~10deg), synchronized elliptical ground shadow,
+    cursor-following studio sheen, and click dispatch micro-bounce.
+    """
+    mtime = VAN_ASSET_PATH.stat().st_mtime_ns if VAN_ASSET_PATH.exists() else 0
+    van_uri = _load_van_data_uri(mtime)
+
+    return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body {
+  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+  html, body {{
     width: 100%;
     height: 100%;
     overflow: hidden;
     background: #F5F4F0;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-  #stage {
+  }}
+  .scene {{
     position: relative;
     width: 100%;
     height: 100%;
-    cursor: grab;
-  }
-  #stage:active { cursor: grabbing; }
-  canvas {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    perspective: 1200px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }}
+  .van-rig {{
+    position: relative;
+    width: min(92%, 470px);
+    transform-style: preserve-3d;
+    will-change: transform;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }}
+  .van-img {{
     width: 100%;
-    height: 100%;
-  }
-  .caption-hint {
+    height: auto;
+    max-height: 335px;
+    object-fit: contain;
+    display: block;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    -webkit-mask-image: radial-gradient(ellipse 92% 88% at 50% 50%, black 78%, transparent 100%);
+    mask-image: radial-gradient(ellipse 92% 88% at 50% 50%, black 78%, transparent 100%);
+    transform: translateZ(24px);
+  }}
+  .specular-sheen {{
     position: absolute;
+    inset: 6% 8%;
+    border-radius: 42%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    mix-blend-mode: soft-light;
+    transform: translateZ(38px);
+    background: radial-gradient(
+      circle 170px at var(--mx, 50%) var(--my, 42%),
+      oklch(99% 0.04 98 / 0.85) 0%,
+      oklch(88% 0.09 250 / 0.28) 42%,
+      transparent 74%
+    );
+  }}
+  .scene.is-hover .specular-sheen {{
+    opacity: 0.9;
+  }}
+  .ground-shadow {{
+    width: min(64%, 290px);
+    height: 26px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse at center,
+      oklch(26.5% 0.088 268 / 0.22) 0%,
+      oklch(26.5% 0.088 268 / 0.09) 46%,
+      transparent 74%
+    );
+    filter: blur(4px);
+    will-change: transform, opacity;
+    pointer-events: none;
+  }}
+  .subtle-hint {{
+    position: absolute;
+    bottom: 6px;
     left: 50%;
-    bottom: 8px;
     transform: translateX(-50%);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 500;
-    color: #6B7280;
+    color: oklch(44% 0.018 262 / 0.44);
     letter-spacing: 0.01em;
     pointer-events: none;
-    user-select: none;
-    opacity: 0;
-  }
+    white-space: nowrap;
+  }}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 </head>
 <body>
-<div id="stage">
-  <div class="caption-hint" id="hint">Mova o cursor para girar o artefato 3D · clique para inspecionar</div>
+<div class="scene" id="scene" title="Clique para despachar">
+  <div class="van-rig" id="rig">
+    <img class="van-img" src="{van_uri}" alt="Van 3D de entrega de inteligência CTI" draggable="false" />
+    <div class="specular-sheen" id="sheen"></div>
+  </div>
+  <div class="ground-shadow" id="shadow"></div>
+  <div class="subtle-hint">interaja com o cursor</div>
 </div>
 <script>
-(function () {
-  var container = document.getElementById('stage');
-  var hint = document.getElementById('hint');
-  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function () {{
+  var scene = document.getElementById('scene');
+  var rig = document.getElementById('rig');
+  var sheen = document.getElementById('sheen');
+  var shadow = document.getElementById('shadow');
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  if (typeof THREE === 'undefined') {
-    hint.textContent = 'Cena 3D aguardando WebGL';
-    hint.style.opacity = '0.75';
-    return;
-  }
+  var target = {{ rx: 0, ry: 0, tx: 0, ty: 0 }};
+  var current = {{ rx: 0, ry: 0, tx: 0, ty: 0 }};
 
-  var width = container.clientWidth || 540;
-  var height = container.clientHeight || 420;
+  // Click dispatch micro-bounce physics state
+  var dispatchStart = -1;
+  var dispatchDuration = 520;
 
-  var scene = new THREE.Scene();
-  var camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-  camera.position.set(0, 0.35, 6.2);
+  scene.addEventListener('pointerenter', function () {{
+    scene.classList.add('is-hover');
+  }});
 
-  var renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  } catch (e) {
-    return;
-  }
-  renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(0x000000, 0);
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  container.appendChild(renderer.domElement);
+  scene.addEventListener('pointermove', function (ev) {{
+    if (reduced) return;
+    var rect = scene.getBoundingClientRect();
+    var nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;   // -1 .. 1
+    var ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;   // -1 .. 1
 
-  // Studio 3-point lighting (warm key, cool fill, crisp rim)
-  var hemiLight = new THREE.HemisphereLight(0xFFFDF5, 0x2D3277, 0.85);
-  scene.add(hemiLight);
+    target.ry = nx * 10.5;
+    target.rx = -ny * 9.5;
+    target.tx = nx * 8;
+    target.ty = ny * 5;
 
-  var keyLight = new THREE.DirectionalLight(0xFFFBF0, 1.15);
-  keyLight.position.set(4.5, 6.0, 5.5);
-  scene.add(keyLight);
+    var px = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+    var py = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+    sheen.style.setProperty('--mx', px.toFixed(1) + '%');
+    sheen.style.setProperty('--my', py.toFixed(1) + '%');
+  }});
 
-  var rimLight = new THREE.DirectionalLight(0x3483FA, 0.72);
-  rimLight.position.set(-5.0, 2.5, -3.5);
-  scene.add(rimLight);
+  scene.addEventListener('pointerleave', function () {{
+    scene.classList.remove('is-hover');
+    target.rx = 0;
+    target.ry = 0;
+    target.tx = 0;
+    target.ty = 0;
+  }});
 
-  var pulseLight = new THREE.PointLight(0xFFE600, 0.0, 8.0);
-  pulseLight.position.set(0, 0.2, 2.6);
-  scene.add(pulseLight);
+  scene.addEventListener('click', function () {{
+    if (reduced) return;
+    dispatchStart = performance.now();
+  }});
 
-  // Root interactive assembly
-  var root = new THREE.Group();
-  scene.add(root);
+  function easeOutBack(t) {{
+    var c1 = 1.70158;
+    var c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }}
 
-  // 1. Central Geometric Package / Dossier Cube (Mercado Livre Yellow #FFE600)
-  var pkgGroup = new THREE.Group();
-  root.add(pkgGroup);
+  function frame(now) {{
+    requestAnimationFrame(frame);
 
-  var yellowMat = new THREE.MeshStandardMaterial({
-    color: 0xFFE600,
-    roughness: 0.28,
-    metalness: 0.06,
-    emissive: 0xFFE600,
-    emissiveIntensity: 0.02
-  });
-  var boxGeo = new THREE.BoxGeometry(1.72, 1.48, 1.72);
-  var boxMesh = new THREE.Mesh(boxGeo, yellowMat);
-  pkgGroup.add(boxMesh);
+    // Smooth lerp interpolation
+    var ease = 0.075;
+    current.rx += (target.rx - current.rx) * ease;
+    current.ry += (target.ry - current.ry) * ease;
+    current.tx += (target.tx - current.tx) * ease;
+    current.ty += (target.ty - current.ty) * ease;
 
-  // Crisp architectural navy edge outline
-  var edgeGeo = new THREE.EdgesGeometry(boxGeo);
-  var edgeMat = new THREE.LineBasicMaterial({ color: 0x2D3277, transparent: true, opacity: 0.55 });
-  pkgGroup.add(new THREE.LineSegments(edgeGeo, edgeMat));
+    var floatY = 0;
+    var floatPhase = 0;
+    if (!reduced) {{
+      var sec = now * 0.001;
+      floatPhase = Math.sin(sec * 1.65);
+      floatY = floatPhase * 8.5;
+    }}
 
-  // Navy sealing straps wrapping cleanly around the package (#2D3277)
-  var navyMat = new THREE.MeshStandardMaterial({
-    color: 0x2D3277,
-    roughness: 0.36,
-    metalness: 0.18,
-    emissive: 0x2D3277,
-    emissiveIntensity: 0.03
-  });
-  var strapX = new THREE.Mesh(new THREE.BoxGeometry(1.76, 1.52, 0.24), navyMat);
-  var strapZ = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.52, 1.76), navyMat);
-  pkgGroup.add(strapX);
-  pkgGroup.add(strapZ);
+    // Click acceleration / dispatch micro-bounce
+    var kickX = 0;
+    var kickScale = 1;
+    var kickRoll = 0;
+    if (dispatchStart > 0) {{
+      var p = (now - dispatchStart) / dispatchDuration;
+      if (p >= 1) {{
+        dispatchStart = -1;
+      }} else {{
+        // Brief anticipation then snappy forward surge & settle
+        var wave = Math.sin(p * Math.PI);
+        var surge = Math.sin(p * Math.PI * 2) * (1 - p);
+        kickX = surge * 18;
+        kickRoll = -surge * 3.2;
+        kickScale = 1 + wave * 0.055 * easeOutBack(Math.min(1, p * 1.4));
+      }}
+    }}
 
-  // Blue verification seal plate on top (#3483FA)
-  var blueSealMat = new THREE.MeshStandardMaterial({
-    color: 0x3483FA,
-    roughness: 0.22,
-    metalness: 0.25,
-    emissive: 0x3483FA,
-    emissiveIntensity: 0.08
-  });
-  var sealTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.46), blueSealMat);
-  sealTop.position.set(0, 0.77, 0);
-  pkgGroup.add(sealTop);
+    rig.style.transform =
+      'translate3d(' + (current.tx + kickX).toFixed(2) + 'px, ' + (current.ty + floatY).toFixed(2) + 'px, 0) ' +
+      'rotateX(' + current.rx.toFixed(2) + 'deg) ' +
+      'rotateY(' + current.ry.toFixed(2) + 'deg) ' +
+      'rotateZ(' + kickRoll.toFixed(2) + 'deg) ' +
+      'scale(' + kickScale.toFixed(4) + ')';
 
-  // 2. Three 3D Orbital Hash / Telemetry Rings
-  var ringsGroup = new THREE.Group();
-  root.add(ringsGroup);
+    // Synchronize elliptical ground shadow with float height & lateral shift
+    var shadowScale = 1 - (floatPhase * 0.09);
+    var shadowOpacity = 0.88 - (floatPhase * 0.22);
+    shadow.style.transform =
+      'translateX(' + ((current.tx + kickX) * 0.65).toFixed(2) + 'px) ' +
+      'scale(' + shadowScale.toFixed(3) + ', ' + (shadowScale * 0.96).toFixed(3) + ')';
+    shadow.style.opacity = Math.max(0.45, Math.min(1, shadowOpacity)).toFixed(3);
+  }}
 
-  function createOrbitRing(radius, tube, colorHex, rotX, rotY, rotZ, nodeCount) {
-    var ringHolder = new THREE.Group();
-    ringHolder.rotation.set(rotX, rotY, rotZ);
-
-    var ringMat = new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness: 0.32,
-      metalness: 0.35,
-      emissive: colorHex,
-      emissiveIntensity: 0.04,
-      transparent: true,
-      opacity: 0.86
-    });
-    var ringMesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 16, 96), ringMat);
-    ringHolder.add(ringMesh);
-
-    // Miniature geometric hash/IOC nodes riding along the orbital ring
-    var nodeGeo = new THREE.OctahedronGeometry(0.085, 0);
-    for (var i = 0; i < nodeCount; i++) {
-      var angle = (i / nodeCount) * Math.PI * 2;
-      var nodeColor = (i % 2 === 0) ? 0x3483FA : 0xFFE600;
-      var nodeMat = new THREE.MeshStandardMaterial({
-        color: nodeColor,
-        roughness: 0.25,
-        metalness: 0.2,
-        emissive: nodeColor,
-        emissiveIntensity: 0.06
-      });
-      var node = new THREE.Mesh(nodeGeo, nodeMat);
-      node.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0);
-      ringHolder.add(node);
-    }
-
-    ringsGroup.add(ringHolder);
-    return { holder: ringHolder, mat: ringMat };
-  }
-
-  var orbit1 = createOrbitRing(2.12, 0.022, 0x2D3277, Math.PI * 0.38, 0.18, 0.12, 4);
-  var orbit2 = createOrbitRing(2.42, 0.017, 0x3483FA, -Math.PI * 0.32, 0.45, -0.22, 5);
-  var orbit3 = createOrbitRing(1.88, 0.014, 0x6B7280, Math.PI * 0.54, -0.35, 0.42, 3);
-
-  // Subtle floating ground shadow plane
-  var shadowGeo = new THREE.CircleGeometry(1.75, 48);
-  var shadowMat = new THREE.MeshBasicMaterial({ color: 0x2D3277, transparent: true, opacity: 0.07 });
-  var shadowDisk = new THREE.Mesh(shadowGeo, shadowMat);
-  shadowDisk.rotation.x = -Math.PI / 2;
-  shadowDisk.position.y = -1.62;
-  scene.add(shadowDisk);
-
-  // GSAP choreographed entrance
-  if (typeof gsap !== 'undefined' && !reducedMotion) {
-    root.scale.set(0.84, 0.84, 0.84);
-    root.rotation.y = -0.8;
-    gsap.to(root.scale, { x: 1, y: 1, z: 1, duration: 1.05, ease: 'power3.out' });
-    gsap.to(root.rotation, { y: 0.35, duration: 1.15, ease: 'power3.out' });
-    gsap.to(hint, { opacity: 0.78, duration: 0.8, delay: 0.55, ease: 'power2.out' });
-  } else {
-    hint.style.opacity = '0.78';
-  }
-
-  // Interactive smooth mouse tracking (lerp) + hover luminous pulse
-  var pointer = { x: 0, y: 0 };
-  var smoothed = { x: 0, y: 0 };
-  var isHovered = false;
-  var orbitBoost = { val: 1.0 };
-
-  container.addEventListener('pointermove', function (ev) {
-    var rect = container.getBoundingClientRect();
-    pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -(((ev.clientY - rect.top) / rect.height) * 2 - 1);
-  });
-
-  container.addEventListener('pointerenter', function () {
-    isHovered = true;
-    if (typeof gsap !== 'undefined' && !reducedMotion) {
-      gsap.to(pkgGroup.scale, { x: 1.055, y: 1.055, z: 1.055, duration: 0.42, ease: 'power2.out' });
-      gsap.to(pulseLight, { intensity: 1.45, duration: 0.42, ease: 'power2.out' });
-      gsap.to(yellowMat, { emissiveIntensity: 0.16, duration: 0.42, ease: 'power2.out' });
-      gsap.to(blueSealMat, { emissiveIntensity: 0.45, duration: 0.42, ease: 'power2.out' });
-      gsap.to(orbit2.mat, { emissiveIntensity: 0.32, duration: 0.42, ease: 'power2.out' });
-      gsap.to(orbitBoost, { val: 1.9, duration: 0.5, ease: 'power2.out' });
-    }
-  });
-
-  container.addEventListener('pointerleave', function () {
-    isHovered = false;
-    pointer.x = 0;
-    pointer.y = 0;
-    if (typeof gsap !== 'undefined' && !reducedMotion) {
-      gsap.to(pkgGroup.scale, { x: 1, y: 1, z: 1, duration: 0.55, ease: 'power3.out' });
-      gsap.to(pulseLight, { intensity: 0.0, duration: 0.55, ease: 'power3.out' });
-      gsap.to(yellowMat, { emissiveIntensity: 0.02, duration: 0.55, ease: 'power3.out' });
-      gsap.to(blueSealMat, { emissiveIntensity: 0.08, duration: 0.55, ease: 'power3.out' });
-      gsap.to(orbit2.mat, { emissiveIntensity: 0.04, duration: 0.55, ease: 'power3.out' });
-      gsap.to(orbitBoost, { val: 1.0, duration: 0.65, ease: 'power2.out' });
-    }
-  });
-
-  container.addEventListener('click', function () {
-    if (typeof gsap !== 'undefined' && !reducedMotion) {
-      gsap.to(pkgGroup.rotation, {
-        y: pkgGroup.rotation.y + Math.PI,
-        duration: 0.85,
-        ease: 'power3.inOut'
-      });
-    }
-  });
-
-  window.addEventListener('resize', function () {
-    var w = container.clientWidth || 540;
-    var h = container.clientHeight || 420;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-  });
-
-  var clock = new THREE.Clock();
-  function animate() {
-    requestAnimationFrame(animate);
-    var dt = Math.min(clock.getDelta(), 0.05);
-    var elapsed = clock.getElapsedTime();
-
-    // Smooth lerp toward cursor
-    smoothed.x += (pointer.x - smoothed.x) * 0.065;
-    smoothed.y += (pointer.y - smoothed.y) * 0.065;
-
-    if (!reducedMotion) {
-      var speed = orbitBoost.val;
-      pkgGroup.position.y = Math.sin(elapsed * 1.45) * 0.085;
-      pkgGroup.rotation.y += dt * 0.24 * speed;
-      pkgGroup.rotation.x = 0.22 + (-smoothed.y * 0.34);
-      pkgGroup.rotation.z = -smoothed.x * 0.22;
-
-      root.rotation.y = smoothed.x * 0.42;
-      root.rotation.x = -smoothed.y * 0.22;
-
-      orbit1.holder.rotation.z += dt * 0.34 * speed;
-      orbit2.holder.rotation.z -= dt * 0.26 * speed;
-      orbit3.holder.rotation.z += dt * 0.20 * speed;
-
-      var pulseShadow = 1.0 - Math.sin(elapsed * 1.45) * 0.04;
-      shadowDisk.scale.set(pulseShadow, pulseShadow, 1);
-    }
-
-    renderer.render(scene, camera);
-  }
-  animate();
-})();
+  requestAnimationFrame(frame);
+}})();
 </script>
 </body>
 </html>"""
@@ -1091,8 +1033,8 @@ def render_landing_page(
             )
 
     with right_col:
-        # Borderless interactive Three.js 3D sculpture directly on the canvas
-        components.html(build_threejs_hero_html(), height=415, scrolling=False)
+        # Seamless Base64 3D van hero with WebLove parallax, float, specular sheen & click bounce
+        components.html(build_3d_van_hero_html(), height=430, scrolling=False)
 
     # Clean Asymmetric Workflow Index (Zero repetitive card grids)
     st.html("<div class='ml-divider-space'></div>")

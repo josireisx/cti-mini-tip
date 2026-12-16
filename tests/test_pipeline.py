@@ -257,23 +257,25 @@ def test_streamlit_ui_smoke_and_demo_buttons():
 def test_animated_hero_assets_embedded():
     from core.ui_landing import (
         GLOBAL_DESIGN_CSS,
+        build_3d_van_hero_html,
         build_delivery_complete_html,
         build_delivery_loader_html,
-        build_threejs_hero_html,
     )
 
     # Zero unsafe_allow_html anywhere in app.py or core/ui_landing.py
     assert "unsafe_allow_html" not in (ROOT / "app.py").read_text(encoding="utf-8")
     assert "unsafe_allow_html" not in (ROOT / "core" / "ui_landing.py").read_text(encoding="utf-8")
 
-    # Verify real Three.js + GSAP interactive 3D hero scene
-    three_html = build_threejs_hero_html()
-    assert "three.min.js" in three_html
-    assert "gsap.min.js" in three_html
-    assert "0xFFE600" in three_html
-    assert "0x2D3277" in three_html
-    assert "pointermove" in three_html
-    assert "TorusGeometry" in three_html
+    # Verify Base64 3D van hero with WebLove parallax, multiply blend, float & specular sheen
+    van_html = build_3d_van_hero_html()
+    assert "data:image/png;base64," in van_html
+    assert "mix-blend-mode: multiply" in van_html
+    assert "perspective: 1200px" in van_html
+    assert "transform-style: preserve-3d" in van_html
+    assert "requestAnimationFrame" in van_html
+    assert "ground-shadow" in van_html
+    assert "specular-sheen" in van_html
+    assert "rotateX" in van_html and "rotateY" in van_html
 
     # Verify editorial typography + flat primary blue + reduced motion
     assert "Space Grotesk" in GLOBAL_DESIGN_CSS

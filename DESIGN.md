@@ -20,9 +20,9 @@ Auditado segundo **Impeccable** (`SKILL.md`, `craft-floor.md`, `typeset.md`, `an
 - **Leitura & Interface:** `Inter` (escala limpa por papel, medida de leitura `45–75ch`, numerais tabulares `tabular-nums`).
 - **Dados Técnicos, Hashes & Código:** `JetBrains Mono` (restrito a IOCs, Hex/ASCII e blocos YARA/SPL/JSON).
 
-## Experiência Interativa ("Sites That Move")
-- **Chrome limpo:** ocultação do header/menu/footer padrão do Streamlit e navbar minimalista única na landing page (sem barra dupla amarela nem ícone `"JA"`).
-- **Hero 3D em Three.js + GSAP:** pacote geométrico 3D em amarelo Mercado Livre (`#FFE600`) com cintas azul-marinho (`#2D3277`), selo `#3483FA` e 3 anéis orbitais de hashes em 3D sobre canvas transparente integrado ao fundo — acompanhando suavemente o cursor (`lerp`), reagindo ao hover com pulso luminoso GSAP e giro ao clique.
+## Experiência Interativa ("Sites That Move" / WebLove)
+- **Chrome limpo & sem sidebar:** ocultação global do header/menu/footer/sidebar do Streamlit e navbar minimalista única na landing page e no workbench (sem barra dupla amarela nem ícone `"JA"`).
+- **Hero 3D Interativo com Van Real (`assets/mercado_malware_van.png`):** imagem 3D carregada em Python como Base64 (`data:image/png;base64,...`) dentro de `st.components.v1.html(..., height=430)` com `mix-blend-mode: multiply` sobre fundo `#F5F4F0` (zero recorte quadrado), `perspective: 1200px`, `preserve-3d`, flutuação vertical sincronizada com sombra elíptica suave no chão, inclinação 3D por cursor via `requestAnimationFrame` + `lerp` (~10°), brilho especular seguindo o mouse e micro-bounce de despacho ao clique.
 - **Entrega em 5 etapas reais:** caminhão amarelo do Mercado Livre percorre `Triagem → Consenso → Campanha → Lab RAM → SOC` e entrega o dossiê na faixa compacta (~56px), tudo renderizado via `st.html()`.
 
 ## Momento Autoral de Movimento (`animate.md` & `delight.md`)
