@@ -167,9 +167,13 @@ html, body, [class*="css"] {
     color: var(--ink-primary);
 }
 
-/* Remove Streamlit default chrome globally (clean web app feel) */
+/* Remove Streamlit default chrome & sidebar globally on every screen */
 #MainMenu,
 footer,
+header[data-testid="stHeader"],
+section[data-testid="stSidebar"],
+button[data-testid="stSidebarCollapsedControl"],
+[data-testid="collapsedControl"],
 [data-testid="stToolbar"],
 [data-testid="stDecoration"],
 [data-testid="stStatusWidget"] {
@@ -177,20 +181,10 @@ footer,
     visibility: hidden !important;
 }
 
-header[data-testid="stHeader"] {
-    background: transparent !important;
-    border-bottom: none !important;
-    height: 2.2rem;
-}
-
-section[data-testid="stSidebar"] {
-    background: var(--bg-surface);
-    border-right: 1px solid var(--border-line);
-}
-section[data-testid="stSidebar"] p,
-section[data-testid="stSidebar"] label,
-section[data-testid="stSidebar"] span {
-    color: var(--ink-primary);
+.block-container {
+    max-width: 1180px !important;
+    padding-top: 1.15rem !important;
+    padding-bottom: 2.6rem !important;
 }
 
 /* Flat Solid Mercado Livre Andes Buttons */
@@ -232,21 +226,55 @@ section[data-testid="stSidebar"] span {
     border-color: #2968C8 !important;
 }
 
-/* Discreet nav link button style (used in landing topbar right) */
-.st-key-landing_nav_phexia button {
+/* Discreet link-styled buttons (navbar + inline search shortcuts, zero big boxes) */
+.st-key-landing_nav_phexia button,
+.st-key-ws_nav_home button {
     background: transparent !important;
     border: none !important;
     color: var(--ml-navy) !important;
     font-weight: 600 !important;
+    font-size: 0.85rem !important;
     padding: 0.25rem 0.4rem !important;
     text-decoration: underline;
     text-underline-offset: 4px;
     text-decoration-color: var(--border-strong);
+    white-space: nowrap !important;
 }
-.st-key-landing_nav_phexia button:hover {
+.st-key-landing_nav_phexia button:hover,
+.st-key-ws_nav_home button:hover {
     background: transparent !important;
     color: var(--ml-blue) !important;
     text-decoration-color: var(--ml-blue);
+}
+
+.st-key-quick_phexia button,
+.st-key-quick_domain button,
+.st-key-quick_url button,
+.st-key-quick_eicar button {
+    background: transparent !important;
+    border: none !important;
+    color: var(--ml-blue) !important;
+    font-weight: 500 !important;
+    font-size: 0.82rem !important;
+    padding: 0.1rem 0.25rem !important;
+    min-height: 0 !important;
+    height: auto !important;
+    white-space: nowrap !important;
+}
+.st-key-quick_phexia button:hover,
+.st-key-quick_domain button:hover,
+.st-key-quick_url button:hover,
+.st-key-quick_eicar button:hover {
+    background: transparent !important;
+    color: var(--ml-blue-hover) !important;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.quick-prefix {
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    padding-top: 0.12rem;
+    white-space: nowrap;
 }
 
 /* Clean Flat Search Input */
@@ -532,17 +560,6 @@ section[data-testid="stSidebar"] span {
 .ml-tab-meta { font-size: 0.82rem; color: var(--ink-muted); margin: 0 0 1rem 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0.65rem; }
 .ml-prose-body { font-size: 0.91rem; line-height: 1.6; color: var(--ink-primary); max-width: 72ch; }
 
-.sb-header { padding-bottom: 0.8rem; margin-bottom: 0.8rem; border-bottom: 1px solid var(--border-line); }
-.sb-title { font-family: 'Space Grotesk', sans-serif; font-size: 0.98rem; font-weight: 700; color: var(--ml-navy); line-height: 1.2; }
-.sb-sub { font-size: 0.76rem; color: var(--ink-muted); }
-.sb-group-title { font-size: 0.78rem; font-weight: 700; color: var(--ink-secondary); margin: 0.9rem 0 0.4rem 0; }
-.sb-status-table { border: 1px solid var(--border-line); border-radius: 6px; overflow: hidden; background: var(--bg-surface); margin-bottom: 0.6rem; }
-.sb-row { display: flex; justify-content: space-between; align-items: center; padding: 0.42rem 0.65rem; border-bottom: 1px solid var(--border-line); font-size: 0.80rem; }
-.sb-row:last-child { border-bottom: none; }
-.sb-key { font-weight: 500; color: var(--ink-primary); }
-.sb-val-ok { font-size: 0.76rem; font-weight: 600; color: var(--sem-green); font-variant-numeric: tabular-nums; }
-.sb-val-muted { font-size: 0.76rem; font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-
 .soc-card, .soc-summary-box {
     background: var(--bg-surface);
     border: 1px solid var(--border-line);
@@ -616,19 +633,6 @@ section[data-testid="stSidebar"] span {
     gap: 0.6rem;
     font-size: 0.80rem;
     color: var(--ink-muted);
-}
-</style>"""
-
-LANDING_HIDE_CHROME_CSS = """<style>
-header[data-testid="stHeader"],
-section[data-testid="stSidebar"],
-button[data-testid="stSidebarCollapsedControl"] {
-    display: none !important;
-}
-.block-container {
-    max-width: 1180px !important;
-    padding-top: 1.15rem !important;
-    padding-bottom: 2.4rem !important;
 }
 </style>"""
 
@@ -1018,9 +1022,7 @@ def render_landing_page(
     on_quick_preset: Callable[[str], None],
 ) -> None:
     """Render the interactive 'Sites That Move' landing page (Three.js 3D + GSAP reveal)."""
-    st.html(LANDING_HIDE_CHROME_CSS)
-
-    # Single Minimalist Top Navbar (no Streamlit header, no yellow floating banner, no 'JA' icon)
+    # Single Minimalist Top Navbar (no Streamlit header, no sidebar, no yellow floating banner)
     nav_l, nav_r = st.columns([4.2, 1.3], vertical_alignment="center")
     with nav_l:
         st.html(

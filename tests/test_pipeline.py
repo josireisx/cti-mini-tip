@@ -201,52 +201,54 @@ def test_all_four_phexia_ioc_types_end_to_end(indicator: str):
 def test_streamlit_ui_smoke_and_demo_buttons():
     from streamlit.testing.v1 import AppTest
 
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
+    # Verify zero st.sidebar usage in app.py
+    app_src = (ROOT / "app.py").read_text(encoding="utf-8")
+    assert "st.sidebar" not in app_src
+    assert 'initial_sidebar_state="collapsed"' in app_src
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=25)
     at.run()
     assert not at.exception
-    # Starts on the Mercado Livre-inspired interactive landing page
     assert at.session_state["app_view"] == "landing"
+    assert len(at.sidebar) == 0
 
-    # Click "Abrir plataforma" to enter the CTI workspace
+    # Click "Abrir plataforma" to enter the clean sidebar-free workspace
     enter_btn = [b for b in at.button if "Abrir plataforma" in b.label][0]
     enter_btn.click().run()
     assert not at.exception
     assert at.session_state["app_view"] == "workspace"
+    assert len(at.sidebar) == 0
 
-    # Switch to offline Demo mode so test is fast & deterministic
-    at.sidebar.radio[0].set_value("Demonstração (Offline / Sem APIs)").run()
-    assert not at.exception
-
-    # Click main-area "Investigar Phexia (macOS)" button
-    main_demo_btn = [b for b in at.button if "Investigar Phexia" in b.label][0]
-    main_demo_btn.click().run()
+    # Click inline subtle shortcut "Phexia (macOS)"
+    phexia_btn = [b for b in at.button if "Phexia (macOS)" in b.label][0]
+    phexia_btn.click().run()
     assert not at.exception
     assert at.session_state["ioc_input"] == PHEXIA_SHA256
     assert at.session_state["pipeline_result"]["valid"] is True
 
-    # Confirm zero raw HTML tags leaked into markdown blocks (all HTML rendered via st.html)
+    # Confirm zero raw HTML tags leaked into markdown blocks
     for md in at.markdown:
         assert "<span" not in md.value
         assert "<div" not in md.value
         assert "<svg" not in md.value
     assert len(at.get("html")) >= 10
 
-    # Click sidebar Domain C2 preset button
-    dom_btn = [b for b in at.sidebar.button if b.label == "Domínio C2"][0]
+    # Click inline subtle shortcut "Domínio C2"
+    dom_btn = [b for b in at.button if b.label == "Domínio C2"][0]
     dom_btn.click().run()
     assert not at.exception
     assert at.session_state["ioc_input"] == PHEXIA_DOMAIN
     assert at.session_state["pipeline_result"]["ioc"].defanged == "kys[.]li"
 
-    # Click EICAR arbitrary non-Phexia hash preset button
-    eicar_btn = [b for b in at.sidebar.button if "EICAR" in b.label][0]
+    # Click inline subtle shortcut "Hash EICAR"
+    eicar_btn = [b for b in at.button if b.label == "Hash EICAR"][0]
     eicar_btn.click().run()
     assert not at.exception
     assert at.session_state["pipeline_result"]["valid"] is True
     assert "EICAR" in at.session_state["pipeline_result"]["campaign"].primary_campaign
 
-    # Navigate back to landing page
-    back_btn = [b for b in at.sidebar.button if "página inicial" in b.label.lower()][0]
+    # Click topbar discreet "Voltar ao início" button
+    back_btn = [b for b in at.button if "Voltar ao início" in b.label][0]
     back_btn.click().run()
     assert not at.exception
     assert at.session_state["app_view"] == "landing"

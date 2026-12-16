@@ -1,11 +1,11 @@
 """Josi Analyzer Malware Web — Plataforma de Inteligência de Ameaças e Detecção.
 
-Refatoração cirúrgica via Impeccable (critique + distill):
-- 100% st.html() para HTML e SVG (zero risco de HTML quebrado pelo parser Markdown).
-- Barra de topo plana estilo Andes Design System (sem banner arredondado nem monograma 'JA').
-- Sem pílulas pastel redundantes; apenas indicador discreto de ponto + texto.
-- Faixa compacta horizontal de metadados (divisores 1px) e faixa de entrega (~56px).
-- Botão primário sólido plano (#3483FA, hover #2968C8), Plus Jakarta Sans + JetBrains Mono.
+Interface destilada (/impeccable distill):
+- Sem sidebar, sem seletores técnicos expostos e sem chrome padrão do Streamlit.
+- Modo Híbrido (Ao Vivo + Fallback automático) fixo nos bastidores via st.secrets / env.
+- Navbar minimalista única com "Voltar ao início" discreto, barra de busca central e
+  atalhos sutis em linha.
+- 100% st.html() para HTML/SVG + caminhão amarelo do Mercado Livre em 5 etapas reais.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from core.case3_campaign import CampaignCorrelationResult, correlate_campaigns
 from core.case4_hex_lab import (
     CATEGORY_COLORS,
     ArtifactLabResult,
-    fetch_recent_malwarebazaar_samples,
     inspect_artifact_in_memory,
     inspect_uploaded_bytes_in_memory,
     render_hex_ascii_html,
@@ -29,7 +28,6 @@ from core.case5_soc_outputs import SOCArtifactsResult, generate_soc_artifacts
 from core.config import AppSecrets, load_secrets
 from core.demo_data import (
     PHEXIA_DOMAIN,
-    PHEXIA_MD5,
     PHEXIA_SHA256,
     PHEXIA_TELEGRAM_URL,
 )
@@ -44,29 +42,26 @@ from core.ui_landing import (
 )
 
 # ---------------------------------------------------------------------------
-# Page Config & Design System (via st.html)
+# Page Config — Sidebar collapsed & hidden globally via CSS
 # ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="Josi Analyzer Malware Web",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 st.html(GLOBAL_DESIGN_CSS)
 
 
 # ---------------------------------------------------------------------------
-# Pipeline Execution with Live Yellow Delivery Van
+# Automatic Behind-the-Scenes Hybrid Pipeline (Live APIs + Graceful Fallback)
 # ---------------------------------------------------------------------------
 def _run_full_pipeline_with_delivery(
     raw_ioc: str,
-    force_demo: bool,
     secrets: AppSecrets,
     loader_slot,
 ) -> dict:
-    """Execute all 5 stages truthfully while advancing the yellow delivery van across 5 real stops:
-    Triagem -> Consenso -> Campanha -> Lab RAM -> SOC.
-    """
+    """Execute all 5 stages in Hybrid mode (Live + auto fallback) with 5-stop ML delivery van."""
     t0 = time.perf_counter()
     preview = raw_ioc.strip() or "Indicador"
 
@@ -91,7 +86,7 @@ def _run_full_pipeline_with_delivery(
             ioc.defanged,
         )
     )
-    consensus: ConsensusResult = evaluate_consensus(ioc, secrets, force_demo=force_demo)
+    consensus: ConsensusResult = evaluate_consensus(ioc, secrets, force_demo=False)
 
     # Stop 2: Campanha
     loader_slot.html(
@@ -105,7 +100,7 @@ def _run_full_pipeline_with_delivery(
         ioc=ioc,
         consensus=consensus,
         timeout=secrets.http_timeout,
-        force_demo=force_demo,
+        force_demo=False,
     )
 
     # Stop 3: Lab RAM
@@ -116,7 +111,7 @@ def _run_full_pipeline_with_delivery(
             ioc.defanged,
         )
     )
-    lab: ArtifactLabResult = inspect_artifact_in_memory(ioc, secrets, force_demo=force_demo)
+    lab: ArtifactLabResult = inspect_artifact_in_memory(ioc, secrets, force_demo=False)
 
     # Stop 4: SOC
     loader_slot.html(
@@ -137,7 +132,6 @@ def _run_full_pipeline_with_delivery(
         "campaign": campaign,
         "lab": lab,
         "soc": soc,
-        "force_demo": force_demo,
         "elapsed_seconds": elapsed,
     }
 
@@ -150,9 +144,6 @@ def _init_session_state() -> None:
         "pipeline_result": None,
         "hex_offset": 0,
         "pending_run_ioc": None,
-        "session_vt_key": "",
-        "session_abusech_key": "",
-        "session_otx_key": "",
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -208,143 +199,35 @@ if st.session_state["app_view"] == "landing":
     )
     st.stop()
 
-secrets = load_secrets(
-    vt_override=st.session_state["session_vt_key"],
-    abusech_override=st.session_state["session_abusech_key"],
-    otx_override=st.session_state["session_otx_key"],
-)
+# Secrets read exclusively behind the scenes from st.secrets / env
+secrets = load_secrets()
 
 
 # ---------------------------------------------------------------------------
-# Sidebar — Clean Structured Controls (no 'JA' icon box, no bullets)
+# Single Minimalist Workspace Top Navbar (with discreet "Voltar ao início")
 # ---------------------------------------------------------------------------
-with st.sidebar:
+nav_l, nav_r = st.columns([4.4, 1.2], vertical_alignment="center")
+with nav_l:
     st.html(
-        "<div class='sb-header'>"
-        "<div class='sb-title'>Josi Analyzer</div>"
-        "<div class='sb-sub'>Malware Web</div>"
+        "<div class='landing-nav-title'>"
+        "<span class='landing-nav-accent'></span>"
+        "<span>Josi Analyzer Malware Web</span>"
         "</div>"
     )
-    st.button("Voltar à página inicial", width="stretch", on_click=_back_to_landing)
-
-    st.html("<div style='height:0.5rem;'></div>")
-    mode_choice = st.radio(
-        "Modo de consulta",
-        options=[
-            "Híbrido (Ao Vivo + Fallback Auto)",
-            "Demonstração (Offline / Sem APIs)",
-        ],
-        index=0,
-        help=(
-            "No modo Híbrido, consulta APIs reais e feeds RSS ao vivo. "
-            "Se alguma chave estiver ausente ou indisponível, ativa fallback automático."
-        ),
-    )
-    force_demo = mode_choice.startswith("Demonstração")
-
-    st.html("<div class='sb-group-title'>Integrações</div>")
-    vt_cls, vt_txt = ("sb-val-ok", "Ativa") if secrets.has_vt else ("sb-val-muted", "Sem chave")
-    ab_cls, ab_txt = ("sb-val-ok", "API completa") if secrets.has_abusech else ("sb-val-muted", "Feeds 48h")
-    otx_cls, otx_txt = ("sb-val-ok", "Chave ativa") if secrets.has_otx else ("sb-val-ok", "Pública")
-    zk_cls, zk_txt = ("sb-val-muted", "Pausado") if force_demo else ("sb-val-ok", "Ao vivo")
-
-    st.html(
-        "<div class='sb-status-table'>"
-        f"<div class='sb-row'><span class='sb-key'>VirusTotal v3</span><span class='{vt_cls}'>{vt_txt}</span></div>"
-        f"<div class='sb-row'><span class='sb-key'>abuse.ch</span><span class='{ab_cls}'>{ab_txt}</span></div>"
-        f"<div class='sb-row'><span class='sb-key'>AlienVault OTX</span><span class='{otx_cls}'>{otx_txt}</span></div>"
-        f"<div class='sb-row'><span class='sb-key'>urlscan, CIRCL e DoH</span><span class='{zk_cls}'>{zk_txt}</span></div>"
-        f"<div class='sb-row'><span class='sb-key'>Feeds RSS CTI</span><span class='{zk_cls}'>{zk_txt}</span></div>"
-        "</div>"
-    )
-
-    with st.expander("Chaves de API na sessão", expanded=False):
-        st.caption("Opcional: insira chaves gratuitas válidas apenas nesta sessão do navegador.")
-        st.text_input("VT_API_KEY (VirusTotal)", key="session_vt_key", type="password", placeholder="Chave VirusTotal v3")
-        st.text_input("ABUSECH_AUTH_KEY (auth.abuse.ch)", key="session_abusech_key", type="password", placeholder="ThreatFox / URLhaus / MalwareBazaar")
-        st.text_input("OTX_API_KEY (AlienVault OTX)", key="session_otx_key", type="password", placeholder="Chave OTX (opcional)")
-        secrets = load_secrets(
-            vt_override=st.session_state["session_vt_key"],
-            abusech_override=st.session_state["session_abusech_key"],
-            otx_override=st.session_state["session_otx_key"],
-        )
-
-    st.html("<div class='sb-group-title'>Indicadores de referência</div>")
+with nav_r:
     st.button(
-        "Amostra Real: Phexia (macOS)",
+        "Voltar ao início",
+        key="ws_nav_home",
         width="stretch",
-        type="primary",
-        on_click=_queue_preset_ioc,
-        args=(PHEXIA_SHA256,),
+        on_click=_back_to_landing,
     )
-
-    col_p1, col_p2 = st.columns(2)
-    with col_p1:
-        st.button("MD5 Phexia", width="stretch", on_click=_queue_preset_ioc, args=(PHEXIA_MD5,))
-    with col_p2:
-        st.button("Domínio C2", width="stretch", on_click=_queue_preset_ioc, args=(PHEXIA_DOMAIN,))
-
-    col_p3, col_p4 = st.columns(2)
-    with col_p3:
-        st.button("URL Dead Drop", width="stretch", on_click=_queue_preset_ioc, args=(PHEXIA_TELEGRAM_URL,))
-    with col_p4:
-        st.button(
-            "Hash EICAR",
-            width="stretch",
-            on_click=_queue_preset_ioc,
-            args=("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",),
-        )
-
-    if secrets.has_abusech and not force_demo:
-        with st.expander("Amostras recentes (MalwareBazaar)", expanded=False):
-            if st.button("Buscar hashes de hoje", width="stretch"):
-                st.session_state["mb_recent_samples"] = fetch_recent_malwarebazaar_samples(secrets, limit=6)
-            recent_list = st.session_state.get("mb_recent_samples") or []
-            if recent_list:
-                for item in recent_list:
-                    label = f"{item['signature']} ({item['file_type']}) - {item['sha256'][:10]}"
-                    st.button(
-                        label,
-                        key=f"mb_pick_{item['sha256']}",
-                        width="stretch",
-                        on_click=_queue_preset_ioc,
-                        args=(item["sha256"],),
-                    )
-            else:
-                st.caption("Liste hashes submetidos hoje no MalwareBazaar para testar todas as etapas ao vivo.")
-
-    res_sidebar = st.session_state.get("pipeline_result")
-    if res_sidebar and res_sidebar.get("valid"):
-        c2: ConsensusResult = res_sidebar["consensus"]
-        c3: CampaignCorrelationResult = res_sidebar["campaign"]
-        c4: ArtifactLabResult = res_sidebar["lab"]
-        c5: SOCArtifactsResult = res_sidebar["soc"]
-        st.html("<div class='sb-group-title'>Resumo da entrega</div>")
-        st.html(
-            "<div class='sb-status-table'>"
-            f"<div class='sb-row'><span class='sb-key'>Triagem</span><span class='sb-val-ok'>{html.escape(res_sidebar['ioc'].ioc_type)}</span></div>"
-            f"<div class='sb-row'><span class='sb-key'>Consenso</span><span class='sb-val-ok'>{c2.confirmed_sources}/{c2.total_sources_checked}</span></div>"
-            f"<div class='sb-row'><span class='sb-key'>Campanhas</span><span class='sb-val-ok'>{len(c3.campaigns)}</span></div>"
-            f"<div class='sb-row'><span class='sb-key'>Strings em RAM</span><span class='sb-val-ok'>{len(c4.suspicious_strings)}</span></div>"
-            f"<div class='sb-row'><span class='sb-key'>Técnicas MITRE</span><span class='sb-val-ok'>{len(c5.techniques)}</span></div>"
-            "</div>"
-        )
+st.html("<div class='landing-nav-rule' style='margin-bottom:1.15rem;'></div>")
 
 
 # ---------------------------------------------------------------------------
-# Single Clean Minimalist Workspace Top Bar (No double yellow bar)
+# Central Search Bar + Subtle Inline Shortcuts Underneath (Zero Big Buttons)
 # ---------------------------------------------------------------------------
-st.html(
-    "<div class='ws-topbar'>"
-    "<div>"
-    "<span class='ws-brand-name'><span class='landing-nav-accent'></span>Josi Analyzer Malware Web</span>"
-    "<div class='ws-brand-sub'>Triagem de indicadores, consenso multi-fonte, laboratório em RAM e exportação SOC</div>"
-    "</div>"
-    "<div class='ws-brand-owner'>Por Josi</div>"
-    "</div>"
-)
-
-in_col, btn_run_col, btn_demo_col = st.columns([4.6, 1.4, 2.35])
+in_col, btn_run_col = st.columns([5.2, 1.2])
 with in_col:
     user_ioc = st.text_input(
         "Indicador de Comprometimento",
@@ -354,27 +237,38 @@ with in_col:
         on_change=_queue_enter_submit,
     )
 with btn_run_col:
-    run_clicked = st.button("Analisar IOC", width="stretch", type="primary")
-with btn_demo_col:
+    run_clicked = st.button("Analisar", width="stretch", type="primary")
+
+# Subtle inline text-link shortcuts (no large boxes, no clipped labels)
+q_lbl, q1, q2, q3, q4, _q_spacer = st.columns([0.85, 1.15, 1.15, 1.05, 0.9, 2.9], vertical_alignment="center")
+with q_lbl:
+    st.html("<div class='quick-prefix'>Testar com:</div>")
+with q1:
+    st.button("Phexia (macOS)", key="quick_phexia", on_click=_queue_preset_ioc, args=(PHEXIA_SHA256,))
+with q2:
+    st.button("Domínio C2", key="quick_domain", on_click=_queue_preset_ioc, args=(PHEXIA_DOMAIN,))
+with q3:
+    st.button("URL Dead Drop", key="quick_url", on_click=_queue_preset_ioc, args=(PHEXIA_TELEGRAM_URL,))
+with q4:
     st.button(
-        "Investigar Phexia (macOS)",
-        width="stretch",
+        "Hash EICAR",
+        key="quick_eicar",
         on_click=_queue_preset_ioc,
-        args=(PHEXIA_SHA256,),
+        args=("275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",),
     )
 
-# Live delivery truck slot rendered via .html()
+# Live 5-stop Mercado Livre yellow delivery truck slot
 delivery_slot = st.empty()
 
 pending_ioc = st.session_state.pop("pending_run_ioc", None)
 if pending_ioc:
     st.session_state["pipeline_result"] = _run_full_pipeline_with_delivery(
-        pending_ioc, force_demo, secrets, delivery_slot
+        pending_ioc, secrets, delivery_slot
     )
 elif run_clicked:
     st.session_state["hex_offset"] = 0
     st.session_state["pipeline_result"] = _run_full_pipeline_with_delivery(
-        user_ioc, force_demo, secrets, delivery_slot
+        user_ioc, secrets, delivery_slot
     )
 
 
@@ -384,12 +278,8 @@ elif run_clicked:
 result = st.session_state.get("pipeline_result")
 
 if result is None:
-    st.info(
-        "Cole qualquer **SHA-256, MD5, domínio ou URL** na barra de busca acima ou clique em "
-        "**Investigar Phexia (macOS)** para despachar a análise."
-    )
     st.html(
-        "<div class='ml-workflow-list' style='margin-top:0.75rem;'>"
+        "<div class='ml-workflow-list' style='margin-top:0.85rem;'>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>1. Triagem e Defang</div><div class='ml-wf-desc'>Classifica SHA-256, MD5, SHA-1, domínio, URL e IPv4 por Regex com defang seguro e cálculo de entropia.</div></div>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>2. Consenso (≥ 3 fontes)</div><div class='ml-wf-desc'>Consulta VirusTotal, ThreatFox, URLhaus, OTX, urlscan.io, CIRCL NSRL e Team Cymru em paralelo.</div></div>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>3. Campanhas e RSS</div><div class='ml-wf-desc'>Correlaciona tags da comunidade com BleepingComputer, The Hacker News, ESET e Censys ao vivo.</div></div>"
@@ -452,7 +342,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
 
 
 # ===========================================================================
-# TAB 1 — Triagem e Defang (Zero redundant pills underneath title!)
+# TAB 1 — Triagem e Defang
 # ===========================================================================
 with tab1:
     st.html(
