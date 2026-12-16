@@ -954,109 +954,143 @@ def build_delivery_complete_html(
     )
 
 
+LANDING_SCENE_PATH = ASSETS_DIR / "landing_scene.html"
+
+# Layout da landing: a cena 3D fica presa na tela enquanto .st-key-stage rola por trás dela.
+LANDING_STAGE_CSS = """<style>
+.stMain { overflow-x: hidden; }
+.block-container { max-width: none !important; padding: 0 !important; }
+.block-container > [data-testid="stVerticalBlock"] { gap: 0; }
+.st-key-stage { position: relative; height: 640vh !important; min-height: 640vh; flex: none !important; gap: 0; display: block; }
+.st-key-stage > [data-testid="stElementContainer"]:has(iframe) {
+    position: sticky; top: 0; height: 100vh; width: 100% !important; z-index: 0;
+}
+.st-key-stage iframe { display: block; width: 100%; height: 100vh; border: 0; }
+.st-key-hero_panel, .st-key-outro_panel {
+    position: absolute; left: max(5vw, calc(50vw - 640px)); width: min(90vw, 1280px) !important; height: 100vh; z-index: 2;
+}
+.st-key-hero_panel { top: 0; padding-top: 1.15rem; }
+.st-key-outro_panel { bottom: 0; justify-content: center; }
+.st-key-hero_copy, .st-key-outro_copy { width: min(100%, 460px) !important; }
+.st-key-hero_copy { margin-top: auto; margin-bottom: 7vh; gap: 0.75rem; }
+.st-key-hero_panel > [data-testid="stLayoutWrapper"]:last-child { margin-top: auto; }
+.st-key-hero_copy .hero-h1 { font-size: clamp(2rem, 3.3vw, 3rem); margin: 0 0 0.75rem 0; max-width: 18ch; }
+.st-key-hero_copy .hero-lead { margin: 0 0 0.4rem 0; max-width: 44ch; line-height: 1.55; }
+.st-key-hero_copy .hero-hint { margin: 0; }
+.outro-h2 {
+    font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: var(--ml-navy);
+    font-size: clamp(2.1rem, 3.9vw, 3.5rem); line-height: 1.04; letter-spacing: -0.035em;
+    margin: 0 0 0.9rem 0; text-wrap: balance;
+}
+.outro-p { color: var(--ink-secondary); line-height: 1.6; margin: 0 0 0.6rem 0; max-width: 40ch; }
+.landing-foot { color: var(--ink-muted); font-size: var(--role-caption); margin-top: 1.4rem; }
+@media (max-width: 760px) {
+    .st-key-hero_panel, .st-key-outro_panel { left: 6vw; width: 88vw !important; }
+    .st-key-hero_panel > [data-testid="stLayoutWrapper"]:last-child { margin-top: 0; }
+    .st-key-hero_copy { margin: 0; gap: 0.6rem; }
+    .st-key-hero_copy .hero-h1 { font-size: 1.95rem; }
+    .st-key-hero_copy .hero-lead { font-size: 0.95rem; }
+    .st-key-hero_copy .hero-hint, .st-key-landing_nav_phexia { display: none; }
+    .st-key-hero_copy [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
+    .st-key-hero_copy [data-testid="stColumn"] { min-width: 0 !important; }
+    .st-key-outro_panel { justify-content: flex-start; padding-top: 11vh; }
+}
+@media (max-width: 760px), (max-height: 620px) { .st-key-hero_copy .hero-lead { max-width: none; } }
+</style>"""
+
+
+@st.cache_data(show_spinner=False)
+def _load_landing_scene(mtime_ns: int = 0) -> str:
+    """Cena 3D já compilada (fonte em web/landing3d, `npm run build`). Sem CDN nem requisições externas."""
+    _ = mtime_ns
+    return LANDING_SCENE_PATH.read_text(encoding="utf-8")
+
+
+def get_landing_scene_html() -> str:
+    return _load_landing_scene(LANDING_SCENE_PATH.stat().st_mtime_ns)
+
+
 def render_landing_page(
     on_enter_platform: Callable[[], None],
     on_enter_phexia_sample: Callable[[], None],
     on_search_ioc: Callable[[], None],
     on_quick_preset: Callable[[str], None],
 ) -> None:
-    """Render the clean landing page with the official interactive 3D Mercado Malware van."""
-    nav_l, nav_r = st.columns([4.2, 1.3], vertical_alignment="center")
-    with nav_l:
-        st.html(
-            "<div class='landing-nav-title reveal-1'>"
-            "<span class='landing-nav-accent'></span>"
-            "<span>Josi Analyzer Malware Web</span>"
-            "</div>"
-        )
-    with nav_r:
-        st.button(
-            "Investigar Phexia",
-            key="landing_nav_phexia",
-            width="stretch",
-            on_click=on_enter_phexia_sample,
-        )
-    st.html("<div class='landing-nav-rule'></div>")
+    """Landing page: a van 3D se abre em cinco etapas conforme a rolagem."""
+    st.html(LANDING_STAGE_CSS)
 
-    left_col, right_col = st.columns([1.05, 1.15], gap="large", vertical_alignment="center")
+    with st.container(key="stage"):
+        # components.v1.html está em fim de vida; st.iframe é o substituto nas versões novas do Streamlit
+        if hasattr(st, "iframe"):
+            st.iframe(get_landing_scene_html(), height=800)
+        else:
+            components.html(get_landing_scene_html(), height=800, scrolling=False)
 
-    with left_col:
-        st.html(
-            "<h1 class='hero-h1 reveal-1'>Consulte um hash e receba o dossiê pronto para o SOC.</h1>"
-            "<p class='hero-lead reveal-2'>"
-            "Normalização com defang seguro, validação por consenso entre fontes independentes, "
-            "correlação de campanhas em feeds públicos, laboratório Hex/ASCII em memória RAM e "
-            "exportação direta em YARA, Splunk SPL e JSON."
-            "</p>"
-        )
+        with st.container(key="hero_panel"):
+            nav_l, nav_r = st.columns([4.2, 1.3], vertical_alignment="center")
+            with nav_l:
+                st.html(
+                    "<div class='landing-nav-title reveal-1'>"
+                    "<span class='landing-nav-accent'></span>"
+                    "<span>Josi Analyzer Malware Web</span>"
+                    "</div>"
+                )
+            with nav_r:
+                st.button(
+                    "Investigar Phexia",
+                    key="landing_nav_phexia",
+                    width="stretch",
+                    on_click=on_enter_phexia_sample,
+                )
 
-        st.html("<div class='reveal-3'></div>")
-        s_in, s_btn = st.columns([3.3, 1.35])
-        with s_in:
-            st.text_input(
-                "Buscar indicador",
-                key="landing_search_ioc",
-                placeholder="Cole um SHA-256, MD5, domínio ou URL...",
-                label_visibility="collapsed",
-                on_change=on_search_ioc,
-            )
-        with s_btn:
-            st.button(
-                "Analisar",
-                type="primary",
-                width="stretch",
-                key="landing_search_btn",
-                on_click=on_search_ioc,
-            )
+            with st.container(key="hero_copy"):
+                st.html(
+                    "<h1 class='hero-h1 reveal-1'>Consulte um hash e receba o dossiê pronto para o SOC.</h1>"
+                    "<p class='hero-lead reveal-2'>"
+                    "Validação por consenso entre fontes independentes, inspeção em memória RAM e "
+                    "regras prontas em YARA, Splunk SPL e JSON."
+                    "</p>"
+                )
+                s_in, s_btn = st.columns([3.3, 1.35])
+                with s_in:
+                    st.text_input(
+                        "Buscar indicador",
+                        key="landing_search_ioc",
+                        placeholder="SHA-256, MD5, domínio ou URL",
+                        label_visibility="collapsed",
+                        on_change=on_search_ioc,
+                    )
+                with s_btn:
+                    st.button(
+                        "Analisar",
+                        type="primary",
+                        width="stretch",
+                        key="landing_search_btn",
+                        on_click=on_search_ioc,
+                    )
+                st.html("<div class='hero-hint reveal-3'>Role a página para abrir a van e ver as cinco etapas.</div>")
 
-        st.html("<div class='hero-hint reveal-3'>Pressione Enter para despachar a análise ou abra a plataforma completa.</div>")
-
-        cta1, cta2 = st.columns([1.05, 1.35])
-        with cta1:
-            st.button(
-                "Abrir plataforma",
-                width="stretch",
-                key="landing_enter_btn",
-                on_click=on_enter_platform,
-            )
-        with cta2:
-            st.button(
-                "Investigar Phexia (macOS)",
-                width="stretch",
-                key="landing_demo_btn",
-                on_click=on_enter_phexia_sample,
-            )
-
-    with right_col:
-        components.html(build_3d_van_hero_html(), height=430, scrolling=False)
-
-    st.html("<div class='ml-divider-space'></div>")
-    desc_col, table_col = st.columns([0.85, 1.45], gap="large")
-
-    with desc_col:
-        st.html(
-            "<h2 class='ml-section-h2'>Cinco etapas até a detecção</h2>"
-            "<p class='ml-prose'>"
-            "Cada indicador percorre triagem, consenso comunitário, correlação de campanhas, "
-            "inspeção estática 100% em memória RAM e geração de regras acionáveis — sem gravar "
-            "binários em disco e sem executar código."
-            "</p>"
-        )
-
-    with table_col:
-        st.html(
-            "<div class='ml-workflow-list'>"
-            "<div class='ml-workflow-row'><div class='ml-wf-name'>Triagem</div><div class='ml-wf-desc'>Classifica SHA-256, MD5, SHA-1, domínio, URL ou IPv4 via Regex, calcula entropia e aplica defang seguro.</div></div>"
-            "<div class='ml-workflow-row'><div class='ml-wf-name'>Consenso</div><div class='ml-wf-desc'>Consulta fontes em paralelo e promove automaticamente para Validado quando 3 ou mais fontes reportam o indicador.</div></div>"
-            "<div class='ml-workflow-row'><div class='ml-wf-name'>Campanha</div><div class='ml-wf-desc'>Cruza tags da comunidade com feeds públicos de BleepingComputer, The Hacker News, ESET e Censys.</div></div>"
-            "<div class='ml-workflow-row'><div class='ml-wf-name'>Lab RAM</div><div class='ml-wf-desc'>Abre o .zip do MalwareBazaar (senha infected) ou uploads locais exclusivamente em memória com destaque de strings.</div></div>"
-            "<div class='ml-workflow-row'><div class='ml-wf-name'>SOC</div><div class='ml-wf-desc'>Mapeia MITRE ATT&amp;CK e D3FEND e gera downloads imediatos em YARA (.yar), Splunk SPL (.spl) e JSON.</div></div>"
-            "</div>"
-        )
-
-    st.html(
-        "<div class='ml-footer'>"
-        "<div><strong>Josi Analyzer Malware Web</strong> · Por Josi</div>"
-        "<div>Análise em RAM · MITRE ATT&amp;CK · YARA · Splunk SPL · JSON</div>"
-        "</div>"
-    )
+        with st.container(key="outro_panel"):
+            with st.container(key="outro_copy"):
+                st.html(
+                    "<h2 class='outro-h2'>Dossiê entregue, pronto para o SIEM.</h2>"
+                    "<p class='outro-p'>Baixe a regra YARA, a busca Splunk e o relatório JSON da mesma análise. "
+                    "Comece com o seu indicador ou com a amostra Phexia.</p>"
+                )
+                cta1, cta2 = st.columns([1.05, 1.35])
+                with cta1:
+                    st.button(
+                        "Abrir plataforma",
+                        type="primary",
+                        width="stretch",
+                        key="landing_enter_btn",
+                        on_click=on_enter_platform,
+                    )
+                with cta2:
+                    st.button(
+                        "Investigar Phexia (macOS)",
+                        width="stretch",
+                        key="landing_demo_btn",
+                        on_click=on_enter_phexia_sample,
+                    )
+                st.html("<div class='landing-foot'>Josi Analyzer Malware Web, por Josi</div>")

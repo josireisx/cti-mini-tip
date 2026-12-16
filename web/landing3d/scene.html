@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+:root { --navy:#2D3277; --yellow:#FFE600; --canvas:#F5F4F0; --ink:#1D2433; --ink2:#4B5161; }
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background:var(--canvas); color:var(--ink);
+  font-family:'Inter',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+#wall, #flood, #gl, #copy { position:absolute; inset:0; }
+#wall { background:radial-gradient(90% 70% at 60% 42%, #FCFBF8 0%, #F5F4F0 55%, #E9E7E0 100%); overflow:hidden; }
+/* palavra em relevo na parede, atrás da van */
+#word { position:absolute; left:50%; top:9vh; translate:-50% 0; white-space:nowrap; font-family:'Space Grotesk',sans-serif;
+  font-weight:700; font-size:24.5vw; line-height:.9; letter-spacing:-.06em; color:#F1EFE9;
+  text-shadow:-2px -2px 3px #fffefa, 3px 4px 7px rgba(45,50,119,.17); will-change:transform,opacity; }
+#flood { background:var(--navy); clip-path:circle(0 at 50% 55%); }
+#gl { width:100%; height:100%; display:block; }
+h2 { font-family:'Space Grotesk',sans-serif; font-weight:700; letter-spacing:-.035em; line-height:1.04;
+  font-size:clamp(1.9rem,3.5vw,3.3rem); text-wrap:balance; color:var(--navy); }
+p { line-height:1.55; }
+.beat { position:absolute; left:max(5vw, calc(50vw - 640px)); opacity:0; will-change:opacity,transform; }
+#b1 { top:9vh; }
+#b2 { top:40vh; max-width:min(31vw,400px); color:#E9EAF6; }
+#b2 h2 { color:var(--yellow); margin-bottom:.9rem; }
+.lab { position:absolute; top:0; left:0; width:min(15.4vw,212px); opacity:0; will-change:transform,opacity; }
+.lab::before { content:""; position:absolute; left:0; bottom:calc(100% + 8px); width:1.5px; height:var(--line,40px);
+  background:var(--navy); transform-origin:bottom; scale:1 var(--grow,0); }
+.lab h3 { font-family:'Space Grotesk',sans-serif; font-size:1.18rem; letter-spacing:-.02em; color:var(--navy); }
+.lab .n { display:block; font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:clamp(1.7rem,2.6vw,2.5rem);
+  line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:var(--navy); margin:.35rem 0 .1rem; }
+.lab p { font-size:.84rem; color:var(--ink2); line-height:1.45; }
+.lab .u { color:var(--ink); font-weight:600; margin-bottom:.35rem; }
+#nogl { display:none; position:absolute; inset:0; place-items:center end; padding:0 6vw; }
+#nogl img { width:min(46vw,620px); mix-blend-mode:multiply; }
+.nogl #nogl { display:grid; } .nogl #gl, .nogl #flood { display:none; }
+@media (max-width:760px) {
+  #word { font-size:31vw; top:11vh; }
+  #b1 { top:3.5vh; left:6vw; max-width:none; } #b1 h2 { font-size:1.65rem; }
+  #b2 { left:6vw; right:6vw; top:auto; bottom:8vh; max-width:none; }
+  .lab { width:46vw; } .lab::before { display:none; }
+  .lab h3 { font-size:1.02rem; } .lab .n { display:inline; font-size:1.25rem; margin-right:.3rem; }
+  .lab .u { display:inline; font-size:.82rem; } .lab .d { display:none; }
+  #nogl { place-items:end center; } #nogl img { width:88vw; }
+}
+</style>
+</head>
+<body>
+<div id="wall" aria-hidden="true"><div id="word">malware</div></div>
+<div id="flood" aria-hidden="true"></div>
+<canvas id="gl" role="img" aria-label="Van amarela Mercado Malware em 3D. Ao rolar a página ela se abre em cinco fatias, uma por etapa da análise."></canvas>
+<div id="nogl"><img id="fb" alt="Van amarela Mercado Malware" /></div>
+<div id="copy">
+  <div class="beat" id="b1"><h2>Cinco etapas até a detecção</h2></div>
+  <div class="lab"><h3>Triagem</h3><span class="n" data-n="6">0</span><p class="u">tipos de indicador</p><p class="d">SHA-256, MD5, SHA-1, domínio, URL e IPv4, com entropia e defang seguro.</p></div>
+  <div class="lab"><h3>Consenso</h3><span class="n" data-n="3">0</span><p class="u">fontes para validar</p><p class="d">Consultas em paralelo. Com três ou mais relatos, o indicador vira Validado.</p></div>
+  <div class="lab"><h3>Campanha</h3><span class="n" data-n="4">0</span><p class="u">feeds públicos</p><p class="d">BleepingComputer, The Hacker News, ESET e Censys cruzados por tag.</p></div>
+  <div class="lab"><h3>Lab RAM</h3><span class="n" data-n="8" data-s=" MB">0</span><p class="u">abertos só em memória</p><p class="d">Zip do MalwareBazaar ou upload local, com strings suspeitas em destaque.</p></div>
+  <div class="lab"><h3>SOC</h3><span class="n" data-n="3">0</span><p class="u">formatos para baixar</p><p class="d">YARA, Splunk SPL e JSON, mapeados em MITRE ATT&amp;CK e D3FEND.</p></div>
+  <div class="beat" id="b2"><h2>Nada toca o disco.</h2><p>A amostra é aberta em memória RAM, lida byte a byte e descartada. Nenhum código é executado.</p></div>
+</div>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>

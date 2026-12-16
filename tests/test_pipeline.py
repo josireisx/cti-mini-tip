@@ -333,3 +333,14 @@ def test_session_key_override():
     assert sec.otx_api_key == "test_otx"
 
 
+def test_landing_scene_is_self_contained():
+    from core.ui_landing import LANDING_STAGE_CSS, get_landing_scene_html
+
+    scene = get_landing_scene_html()
+    assert "/*__BUNDLE__*/" not in scene
+    # Sem CDN: nenhum script, fonte ou folha de estilo vem de fora
+    assert "<script src" not in scene and "@import" not in scene and "<link" not in scene
+    for etapa in ("Triagem", "Consenso", "Campanha", "Lab RAM", "SOC"):
+        assert f"<h3>{etapa}</h3>" in scene
+    assert "prefers-reduced-motion" in scene
+    assert ".st-key-stage" in LANDING_STAGE_CSS

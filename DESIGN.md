@@ -22,7 +22,7 @@ Auditado segundo **Impeccable** (`SKILL.md`, `craft-floor.md`, `typeset.md`, `an
 
 ## Experiência Interativa ("Sites That Move" / WebLove)
 - **Chrome limpo & sem sidebar:** ocultação global do header/menu/footer/sidebar do Streamlit e navbar minimalista única na landing page e no workbench (sem barra dupla amarela nem ícone `"JA"`).
-- **Hero 3D Interativo com Van Real (`assets/mercado_malware_van.png`):** imagem 3D carregada em Python como Base64 (`data:image/png;base64,...`) dentro de `st.components.v1.html(..., height=430)` com `mix-blend-mode: multiply` sobre fundo `#F5F4F0` (zero recorte quadrado), `perspective: 1200px`, `preserve-3d`, flutuação vertical sincronizada com sombra elíptica suave no chão, inclinação 3D por cursor via `requestAnimationFrame` + `lerp` (~10°), brilho especular seguindo o mouse e micro-bounce de despacho ao clique.
+- **Landing 3D guiada pela rolagem (`assets/landing_scene.html`):** van procedural em Three.js, presa na tela enquanto `.st-key-stage` rola. Abre em cinco fatias (Triagem, Consenso, Campanha, Lab RAM, SOC), fecha, passa pelo fundo azul-marinho com o SHA-256 da amostra Phexia em órbita e termina entregando `.yar`, `.spl` e `.json`. Fonte em `web/landing3d`; para alterar: `npm install && npm run build`. Arquivo único, sem CDN. Sem WebGL, mostra a imagem da van.
 - **Entrega em 5 etapas reais:** caminhão amarelo do Mercado Livre percorre `Triagem → Consenso → Campanha → Lab RAM → SOC` e entrega o dossiê na faixa compacta (~56px), tudo renderizado via `st.html()`.
 
 ## Momento Autoral de Movimento (`animate.md` & `delight.md`)
