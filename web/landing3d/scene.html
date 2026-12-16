@@ -12,7 +12,7 @@ html, body { width:100%; height:100%; overflow:hidden; background:var(--canvas);
 #wall { background:radial-gradient(90% 70% at 60% 42%, #FCFBF8 0%, #F5F4F0 55%, #E9E7E0 100%); overflow:hidden; }
 /* palavra em relevo na parede, atrás da van */
 #word { position:absolute; left:50%; top:9vh; translate:-50% 0; white-space:nowrap; font-family:'Space Grotesk',sans-serif;
-  font-weight:700; font-size:24.5vw; line-height:.9; letter-spacing:-.06em; color:#F1EFE9;
+  font-weight:700; font-size:min(24.5vw,42vh); line-height:.9; letter-spacing:-.06em; color:#F1EFE9;
   text-shadow:-2px -2px 3px #fffefa, 3px 4px 7px rgba(45,50,119,.17); will-change:transform,opacity; }
 #flood { background:var(--navy); clip-path:circle(0 at 50% 55%); }
 #gl { width:100%; height:100%; display:block; }
@@ -34,15 +34,15 @@ p { line-height:1.55; }
 #nogl { display:none; position:absolute; inset:0; place-items:center end; padding:0 6vw; }
 #nogl img { width:min(46vw,620px); mix-blend-mode:multiply; }
 .nogl #nogl { display:grid; } .nogl #gl, .nogl #flood { display:none; }
-@media (max-width:760px) {
-  #word { font-size:31vw; top:11vh; }
-  #b1 { top:3.5vh; left:6vw; max-width:none; } #b1 h2 { font-size:1.65rem; }
-  #b2 { left:6vw; right:6vw; top:auto; bottom:8vh; max-width:none; }
-  .lab { width:46vw; } .lab::before { display:none; }
-  .lab h3 { font-size:1.02rem; } .lab .n { display:inline; font-size:1.25rem; margin-right:.3rem; }
-  .lab .u { display:inline; font-size:.82rem; } .lab .d { display:none; }
-  #nogl { place-items:end center; } #nogl img { width:88vw; }
-}
+#b2 h2 { font-size:clamp(1.5rem,3.3vw,3.1rem); }
+@media (max-width:1080px) { .lab .d { display:none; } .lab .u { font-size:.8rem; } .lab h3 { font-size:1.05rem; } }
+.tall #word { font-size:31vw; }
+.tall #b1 { top:3.5vh; left:6vw; } .tall #b1 h2 { font-size:clamp(1.65rem,4.6vw,2.4rem); }
+.tall #b2 { left:6vw; right:6vw; top:auto; bottom:8vh; max-width:34rem; } .tall #b2 h2 { font-size:2rem; }
+.tall .lab { width:46vw; } .tall .lab::before { display:none; }
+.tall .lab h3 { font-size:1.02rem; } .tall .lab .n { display:inline; font-size:1.25rem; margin-right:.3rem; }
+.tall .lab .u { display:inline; font-size:.82rem; } .tall .lab .d { display:none; }
+.tall #nogl { place-items:end center; } .tall #nogl img { width:min(88vw,50vh); }
 </style>
 </head>
 <body>

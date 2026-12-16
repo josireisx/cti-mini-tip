@@ -971,7 +971,11 @@ LANDING_STAGE_CSS = """<style>
 }
 .st-key-hero_panel { top: 0; padding-top: 1.15rem; }
 .st-key-outro_panel { bottom: 0; justify-content: center; }
-.st-key-hero_copy, .st-key-outro_copy { width: min(100%, 460px) !important; }
+.st-key-hero_copy, .st-key-outro_copy { width: min(460px, 39vw) !important; }
+.st-key-hero_copy [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
+.st-key-hero_copy [data-testid="stColumn"] { min-width: 0 !important; }
+.st-key-landing_search_btn button { padding-inline: 0.5rem !important; }
+.st-key-outro_panel.off button { pointer-events: none !important; }
 .st-key-hero_copy { margin-top: auto; margin-bottom: 7vh; gap: 0.75rem; }
 .st-key-hero_panel > [data-testid="stLayoutWrapper"]:last-child { margin-top: auto; }
 .st-key-hero_copy .hero-h1 { font-size: clamp(2rem, 3.3vw, 3rem); margin: 0 0 0.75rem 0; max-width: 18ch; }
@@ -984,18 +988,17 @@ LANDING_STAGE_CSS = """<style>
 }
 .outro-p { color: var(--ink-secondary); line-height: 1.6; margin: 0 0 0.6rem 0; max-width: 40ch; }
 .landing-foot { color: var(--ink-muted); font-size: var(--role-caption); margin-top: 1.4rem; }
-@media (max-width: 760px) {
+/* janelas estreitas ou quase quadradas: texto em cima, van embaixo (mesmo limite de main.js) */
+@media (max-aspect-ratio: 115/100) {
     .st-key-hero_panel, .st-key-outro_panel { left: 6vw; width: 88vw !important; }
+    .st-key-hero_copy, .st-key-outro_copy { width: min(88vw, 560px) !important; }
     .st-key-hero_panel > [data-testid="stLayoutWrapper"]:last-child { margin-top: 0; }
     .st-key-hero_copy { margin: 0; gap: 0.6rem; }
-    .st-key-hero_copy .hero-h1 { font-size: 1.95rem; }
-    .st-key-hero_copy .hero-lead { font-size: 0.95rem; }
+    .st-key-hero_copy .hero-h1, .outro-h2 { font-size: clamp(1.75rem, 4.6vw, 2.5rem); }
+    .st-key-hero_copy .hero-lead, .outro-p { font-size: 0.95rem; max-width: none; }
     .st-key-hero_copy .hero-hint, .st-key-landing_nav_phexia { display: none; }
-    .st-key-hero_copy [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
-    .st-key-hero_copy [data-testid="stColumn"] { min-width: 0 !important; }
-    .st-key-outro_panel { justify-content: flex-start; padding-top: 11vh; }
+    .st-key-outro_panel { justify-content: flex-start; padding-top: 7vh; }
 }
-@media (max-width: 760px), (max-height: 620px) { .st-key-hero_copy .hero-lead { max-width: none; } }
 </style>"""
 
 

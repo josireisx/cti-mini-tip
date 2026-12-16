@@ -54,7 +54,7 @@ async function start() {
     g.fillStyle = "#C99A62"; g.fillRect(0, 0, 256, 256); g.fillStyle = "#FFE600"; g.fillRect(104, 0, 48, 256); g.fillStyle = "#FBFAF6"; g.fillRect(22, 92, 212, 104);
     g.fillStyle = "#2D3277"; g.font = "700 34px 'Space Grotesk',sans-serif"; g.fillText(a, 36, 134); g.font = "500 25px 'JetBrains Mono',monospace"; g.fillText(b, 36, 174);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-  const boxes = [["SHA-256", "7a8fc48c…", -3.9, 3.1, -1.6, .62], ["Domínio", "kys[.]li", 3.5, 3.5, -1.8, .74], ["MD5", "44d88612…", 3.9, 1.1, 1.2, .52], ["URL", "hxxps://…", -3.5, .5, 2.2, .6], ["IPv4", "185[.]…", .9, 4.1, -2.4, .46]].map(([a, b, x, y, z, s], i) => {
+  const boxes = [["SHA-256", "7a8fc48c…", -3.3, 3.5, -1.6, .62], ["Domínio", "kys[.]li", 3.5, 3.5, -1.8, .74], ["MD5", "44d88612…", 3.9, 1.1, 1.2, .52], ["URL", "hxxps://…", -3.5, .5, 2.2, .6], ["IPv4", "185[.]…", .9, 4.1, -2.4, .46]].map(([a, b, x, y, z, s], i) => {
     const m = new THREE.Mesh(new RoundedBoxGeometry(s, s, s, 3, s * .05), new THREE.MeshStandardMaterial({ map: tag(a, b), roughness: .8 })); m.userData = { x, y, z, i }; rig.add(m); return m; });
 
   // anel com o SHA-256 da amostra Phexia
@@ -78,8 +78,17 @@ async function start() {
     sheet(".json", ["{", "  \"ioc\": {", "   \"type\": \"SHA-256\",", "   \"value\": \"7a8fc…\"", "  },", "  \"consensus\": {", "   \"status\": \"VALIDADO\"", "  },", "  \"mitre\": [\"T1059\"]", "}"]),
   ];
 
-  let W = 0, H = 0, tall = false;
-  function resize() { W = innerWidth; H = innerHeight; tall = W / H < .85; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, tall ? 1.75 : 2)); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
+  let p = progress();
+  let W = 0, H = 0, tall = false, heroEnd = 0, outroEnd = 0, outro = null;
+  // onde termina cada bloco de texto: no formato empilhado a van ocupa só o espaço que sobra abaixo dele
+  function measure() {
+    if (!stage) { heroEnd = outroEnd = H * .45; return; }
+    const end = (panel, copy) => { const a = stage.querySelector(panel), b = stage.querySelector(copy); return a && b ? b.getBoundingClientRect().bottom - a.getBoundingClientRect().top : H * .45; };
+    heroEnd = end(".st-key-hero_panel, .hero", ".st-key-hero_copy, .hero .copy"); outroEnd = end(".st-key-outro_panel, .outro", ".st-key-outro_copy, .outro .copy");
+    const el = stage.querySelector(".st-key-outro_panel, .outro");
+    if (el && el !== outro) { outro = el; el.addEventListener("focusin", () => { if (p < .95) (pwin.document.querySelector('[data-testid="stMain"]') || pwin.document.scrollingElement).scrollTop = 1e6; }); }
+  }
+  function resize() { W = innerWidth; H = innerHeight; tall = W / H < 1.15; document.documentElement.classList.toggle("tall", tall); measure(); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, tall ? 1.75 : 2)); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
   addEventListener("resize", resize); resize();
 
   const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
@@ -89,8 +98,9 @@ async function start() {
     const main = pwin.document.querySelector('[data-testid="stMain"]'); if (main) main.scrollTop = 0; }); } // ao abrir a plataforma, começa do topo
 
   const v3 = new THREE.Vector3();
-  let p = progress(), last = 0;
+  let last = 0, frame = 0;
   function draw(t) {
+    if (frame++ % 30 === 0) measure();
     const target = progress(), dt = clamp((t - last) / 1000 || .016, 0, .05); last = t;
     p = reduced || window.__p !== undefined ? target : mix(p, target, 1 - Math.exp(-dt * 9));
     ptr.sx = mix(ptr.sx, ptr.x, .07); ptr.sy = mix(ptr.sy, ptr.y, .07);
@@ -103,12 +113,13 @@ async function start() {
     cam.position.set(0, mix(mix(5.4, 4.2, a), 4.6, c), 19.4); cam.lookAt(0, 1.45, 0);
 
     // van: herói (direita) -> aberta no centro -> volta inteira -> finale à direita
-    const fit = tall ? clamp(halfW / 3.7, .35, 1) : clamp(halfW / 7.4, .55, 1.12);
-    const heroX = tall ? 0 : halfW * .4, heroY = tall ? -2.6 : -.35;
-    const endX = tall ? 0 : halfW * .4, endY = tall ? -2.9 : -.5;
+    const room = end => (1 - end / H) * 9.2; // unidades livres abaixo do texto
+    const fit = tall ? Math.max(.2, Math.min(halfW / 3.7, .85, room(heroEnd) / 4.6)) : clamp(halfW / 7.4, .55, 1.12);
+    const heroX = tall ? 0 : halfW * .4, heroY = tall ? -3.15 + .85 * fit : -.35;
+    const endX = tall ? 0 : halfW * .4, endFit = tall ? Math.max(.18, Math.min(halfW / 4.1, .72, room(outroEnd) / 7.6)) : fit * .84, endY = tall ? -3.15 + .85 * endFit : -.5;
     rig.position.set(mix(mix(mix(heroX, 0, a), tall ? 0 : halfW * .3, c), endX, f), mix(mix(heroY, tall ? 0 : .75, a), 0, c) * (1 - f) + endY * f, 0);
-    const openFit = tall ? clamp(halfW / 4.6, .3, .62) : clamp(halfW / 7.6, .5, 1.1);
-    rig.scale.setScalar(mix(mix(fit, openFit, e), mix(fit * (tall ? 1 : .9), fit * .84, f), c));
+    const openFit = tall ? clamp(halfW / 4.6, .3, .5) : clamp(halfW / 7.6, .5, 1.1);
+    rig.scale.setScalar(mix(mix(fit, openFit, e), mix(tall ? clamp(halfW / 3.7, .35, .9) : fit * .9, endFit, f), c));
     const turn = c * Math.PI * 2 * (reduced ? 0 : 1);
     rig.rotation.set(ptr.sy * .05 * (1 - e * .6), mix(mix(.66, .1, e), .6, c) + turn + ptr.sx * .16 * (1 - e * .6), 0);
 
@@ -124,7 +135,7 @@ async function start() {
     wheels.forEach(w => { w.rotation.z = p * 26; });
 
     boxes.forEach(m => { const u = m.userData, o = 1 + a * 2.4; m.visible = a < .98 && !(tall && u.i > 2 && u.i !== 4);
-      const q = tall ? .78 : 1; m.position.set(u.x * (u.x < 0 ? 1 : o) * q, u.y * (1 + a * (u.x < 0 ? 5 : .8)) * (u.i === 3 ? 1 - a * 9 : 1) + Math.sin(time * .9 + u.i * 1.7) * .12, u.z * o);
+      const q = tall ? .78 : 1; m.position.set(u.x * (u.x < 0 ? (tall ? 1 + seg(p, 0, .07) * 1.6 : 1) : o) * q, u.y * (1 + (u.x < 0 ? (tall ? 0 : seg(p, 0, .09) * 2.2) : a * .8)) * (u.i === 3 ? 1 - a * 9 : 1) + Math.sin(time * .9 + u.i * 1.7) * .12, u.z * o);
       m.rotation.set(.25 + u.i * .4 + a * 2, -.5 + u.i * .7 + time * .08 + a * 2, .12 * u.i); });
 
     halo.visible = navy > .01; halo.position.set(rig.position.x, rig.position.y + 1.25 * rig.scale.x, 0); halo.scale.setScalar(rig.scale.x * mix(1.5, 1, seg(p, .57, .68)) * (tall ? .84 : 1));
@@ -138,10 +149,12 @@ async function start() {
     renderer.render(scene, cam);
 
     // camada HTML
-    word.style.transform = `translate3d(${(-ptr.sx * 10).toFixed(1)}px,${(-a * H * .12).toFixed(1)}px,0)`; word.style.opacity = 1 - a + f * .9;
+    word.style.transform = `translate3d(${(-ptr.sx * 10).toFixed(1)}px,${(-a * H * .12).toFixed(1)}px,0)`; word.style.opacity = 1 - seg(p, 0, .05); if (tall) word.style.top = (heroEnd + H * .015).toFixed(0) + "px"; else word.style.top = "";
     flood.style.clipPath = `circle(${(navy * 125).toFixed(2)}% at 50% 56%)`;
     const t1 = seg(p, .2, .28) * (1 - seg(p, .47, .52)); b1.style.opacity = t1; b1.style.transform = `translateY(${((1 - t1) * 18).toFixed(1)}px)`;
     const t2 = seg(p, .62, .68) * (1 - seg(p, .77, .81)); b2.style.opacity = t2; b2.style.transform = `translateY(${((1 - t2) * 18).toFixed(1)}px)`;
+    // o texto final aparece parado no lugar, em vez de subir por cima da van
+    if (outro) { const o = seg(p, .87, .94); outro.style.transform = `translate3d(0,${(-(1 - target) * (stage.offsetHeight - H)).toFixed(1)}px,0)`; outro.style.opacity = o; outro.style.pointerEvents = o > .5 ? "" : "none"; outro.classList.toggle("off", o <= .5); }
     const colW = Math.min(W * .154, 212);
     labs.forEach((el, i) => {
       const q = seg(p, .26 + i * .016, .31 + i * .016) * (1 - seg(p, .47, .51));
