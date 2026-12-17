@@ -11,8 +11,15 @@ Interface destilada (/impeccable distill):
 from __future__ import annotations
 
 import html
+import sys
 import time
 import streamlit as st
+
+# O Streamlit Cloud troca os arquivos com o processo ligado e pode manter módulos antigos em memória.
+# Se o ui_lab carregado for de uma versão anterior, descarta os módulos do projeto para importar os atuais.
+if "core.ui_lab" in sys.modules and not hasattr(sys.modules["core.ui_lab"], "render_pre_exec_report"):
+    for _name in [m for m in sys.modules if m == "core" or m.startswith("core.")]:
+        del sys.modules[_name]
 
 from core.case1_ioc import IOCProfile, classify_and_normalize_ioc
 from core.case2_consensus import ConsensusResult, evaluate_consensus
