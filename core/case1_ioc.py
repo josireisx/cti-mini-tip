@@ -56,9 +56,20 @@ def refang_ioc(raw: str) -> str:
     return text.strip()
 
 
+def _url_is_well_formed(value: str) -> bool:
+    """Porta fora da faixa e colchete aberto fazem o urlparse lançar ValueError."""
+    try:
+        urlparse(value).port
+    except ValueError:
+        return False
+    return True
+
+
 def defang_ioc(value: str, ioc_type: str) -> str:
     """Safely defang URLs, Domains, and IPs so they cannot be clicked accidentally."""
     if ioc_type == "URL":
+        if not _url_is_well_formed(value):
+            return value.replace("http", "hxxp").replace(".", "[.]")
         parsed = urlparse(value)
         scheme = parsed.scheme.lower()
         safe_scheme = scheme.replace("http", "hxxp")
@@ -165,7 +176,7 @@ def classify_and_normalize_ioc(raw_input: str) -> IOCProfile:
             "Categoria": "Hash Criptográfico de Artefato",
             "Suporte Lab Hex/ASCII": "Sim (Resolução via MalwareBazaar)",
         }
-    elif URL_RE.match(cleaned):
+    elif URL_RE.match(cleaned) and _url_is_well_formed(cleaned):
         ioc_type = "URL"
         parsed = urlparse(cleaned)
         host = (parsed.hostname or "").lower()

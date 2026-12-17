@@ -488,3 +488,136 @@ def test_pre_exec_passive_url_and_mime_mismatch_detection():
     assert cf_pre.badge_level == "danger"
     assert any("ClickFix" in s.title for s in cf_pre.signals)
     assert cf_lab.available is True
+
+
+class _Servidor:
+    """Servidor local que faz o papel de host hostil ou interno."""
+
+    def __init__(self, responder):
+        import http.server
+        import threading
+
+        self.hits = hits = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                try:
+                    responder(self)
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.srv.daemon_threads = True
+        self.port = self.srv.server_port
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+
+def _ok(body, **headers):
+    def responder(h):
+        h.send_response(200)
+        for k, v in headers.items():
+            h.send_header(k.replace("_", "-"), v)
+        h.end_headers()
+        h.wfile.write(body)
+
+    return responder
+
+
+def _fetch_local(monkeypatch, responder, path="/"):
+    """Libera o 127.0.0.1 só neste teste para exercitar o download de verdade."""
+    from core import pre_exec_inspector as pei
+    from core import safe_fetch
+
+    srv = _Servidor(responder)
+    monkeypatch.setattr(pei, "validate_public_url", lambda _u: (True, ""))
+    monkeypatch.setattr(safe_fetch, "is_ip_public", lambda _ip: True)
+    return pei.fetch_and_inspect_url_in_memory(f"http://127.0.0.1:{srv.port}{path}", timeout=3)
+
+
+def test_dns_rebinding_never_reaches_internal_host(monkeypatch):
+    import socket
+
+    from core.pre_exec_inspector import fetch_and_inspect_url_in_memory
+
+    srv = _Servidor(_ok(b"SEGREDO-INTERNO"))
+    real, calls = socket.getaddrinfo, []
+
+    def rebind(host, port, *a, **k):
+        if host != "rebind.example":
+            return real(host, port, *a, **k)
+        calls.append(host)
+        ip = "8.8.8.8" if len(calls) == 1 else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", rebind)
+    report, lab = fetch_and_inspect_url_in_memory(f"http://rebind.example:{srv.port}/", timeout=3)
+    assert len(calls) == 2 and srv.hits == [] and lab is None
+    assert "durante a conexão" in report.fetch_error
+
+
+def test_redirect_to_internal_host_is_blocked(monkeypatch):
+    from core import pre_exec_inspector as pei
+    from core import safe_fetch
+
+    real = pei.validate_public_url
+
+    def redirect(h):
+        h.send_response(302)
+        h.send_header("Location", "http://169.254.169.254/latest/meta-data/")
+        h.end_headers()
+
+    srv = _Servidor(redirect)
+    first = f"http://127.0.0.1:{srv.port}/"
+    monkeypatch.setattr(pei, "validate_public_url", lambda u: (True, "") if u == first else real(u))
+    monkeypatch.setattr(safe_fetch, "is_ip_public", lambda _ip: True)
+    report, lab = pei.fetch_and_inspect_url_in_memory(first, timeout=3)
+    assert lab is None and "SSRF" in report.fetch_error and len(report.redirect_chain) == 1
+
+
+def test_download_and_gzip_bomb_respect_the_cap(monkeypatch):
+    import gzip
+
+    report, lab = _fetch_local(monkeypatch, _ok(b"#!/bin/sh\necho oi\n"), "/a.sh")
+    assert lab is not None and lab.raw_bytes.startswith(b"#!/bin/sh") and report.http_status == 200
+
+    bomb = gzip.compress(b"\0" * (64 * 1024 * 1024))
+    report, lab = _fetch_local(monkeypatch, _ok(bomb, Content_Encoding="gzip"))
+    assert lab.buffer_size == 8 * 1024 * 1024
+    assert any("limitado" in s.title for s in report.signals)
+
+
+def test_slow_server_hits_total_deadline(monkeypatch):
+    import time
+
+    from core import pre_exec_inspector as pei
+
+    def drip(h):
+        h.send_response(200)
+        h.end_headers()
+        for _ in range(100):
+            h.wfile.write(b"x")
+            h.wfile.flush()
+            time.sleep(0.1)
+
+    monkeypatch.setattr(pei, "TOTAL_DEADLINE", 1.0)
+    t0 = time.monotonic()
+    report, lab = _fetch_local(monkeypatch, drip)
+    assert time.monotonic() - t0 < 3 and lab is None and "demorou" in report.fetch_error
+
+
+def test_fetch_rate_limit_and_malformed_urls(monkeypatch):
+    from core import pre_exec_inspector as pei
+    from core.safe_fetch import RateLimiter
+
+    for url in ("http://example.com:99999/a", "http://[::1/a"):
+        assert classify_and_normalize_ioc(url).is_valid is False
+        assert pei.analyze_url_passive(url).badge_level == "warning"
+        assert pei.fetch_and_inspect_url_in_memory(url)[1] is None
+
+    monkeypatch.setattr(pei, "_FETCH_LIMITER", RateLimiter(max_calls=0, window=60))
+    report, lab = _fetch_local(monkeypatch, _ok(b"x"))
+    assert lab is None and "Aguarde" in report.fetch_error

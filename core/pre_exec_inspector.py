@@ -23,6 +23,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 
 import requests
+from urllib3.exceptions import HTTPError
 
 from core.case1_ioc import defang_ioc
 from core.case4_hex_lab import (
@@ -32,11 +33,13 @@ from core.case4_hex_lab import (
     extract_strings_and_suspicious,
     unzip_in_memory_readonly,
 )
+from core.safe_fetch import BlockedAddressError, Deadline, RateLimiter, is_ip_public, public_session, read_capped
 
-USER_AGENT = "Josi-Analyzer-Malware-Web/2.1 (PreExec-Safe-RAM-Inspector)"
 MAX_REDIRECTS = 5
 MAX_DOWNLOAD_BYTES = MAX_DECOMPRESSED_BYTES  # 8 MB hard cap in RAM
 DEFAULT_TIMEOUT = 12.0
+TOTAL_DEADLINE = 25.0  # segundos para a inspeção inteira, redirects incluídos
+_FETCH_LIMITER = RateLimiter(max_calls=10, window=60.0)
 
 _DANGEROUS_EXTENSIONS = {
     ".exe", ".msi", ".dll", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".vbe",
@@ -126,25 +129,21 @@ def compute_bytes_entropy(data: bytes) -> float:
     return round(ent, 3)
 
 
-def _is_ip_public(ip_str: str) -> bool:
+def _parse_url(url: str) -> tuple[urllib.parse.ParseResult, int | None] | None:
+    """urlparse que devolve None para URL malformada (porta inválida, colchete aberto) em vez de exceção."""
     try:
-        ip = ipaddress.ip_address(ip_str)
+        parsed = urllib.parse.urlparse(url.strip())
+        return parsed, parsed.port
     except ValueError:
-        return False
-    return (
-        ip.is_global
-        and not ip.is_private
-        and not ip.is_loopback
-        and not ip.is_link_local
-        and not ip.is_multicast
-        and not ip.is_reserved
-        and not ip.is_unspecified
-    )
+        return None
 
 
 def validate_public_url(url: str) -> tuple[bool, str]:
     """Strict SSRF guard: allow only http(s) URLs resolving exclusively to public global IPs."""
-    parsed = urllib.parse.urlparse(url.strip())
+    split = _parse_url(url)
+    if split is None:
+        return False, "URL malformada."
+    parsed, explicit_port = split
     if parsed.scheme.lower() not in {"http", "https"}:
         return False, "Apenas URLs http:// ou https:// são permitidas."
 
@@ -160,26 +159,26 @@ def validate_public_url(url: str) -> tuple[bool, str]:
     # Direct IP literal check before DNS
     try:
         ipaddress.ip_address(host)
-        if not _is_ip_public(host):
+        if not is_ip_public(host):
             return False, f"Bloqueado pela proteção SSRF: endereço IP não-público ({host})."
         return True, ""
     except ValueError:
         pass
 
     # Resolve DNS and verify EVERY returned address is public
-    port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+    port = explicit_port or (443 if parsed.scheme.lower() == "https" else 80)
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
-        return False, f"Não foi possível resolver DNS para '{host}': {exc}"
+    except (OSError, UnicodeError):
+        return False, f"Não foi possível resolver DNS para '{host}'."
 
     resolved_ips = {info[4][0] for info in infos if info and info[4]}
     if not resolved_ips:
         return False, f"DNS não retornou endereços válidos para '{host}'."
 
     for ip_str in resolved_ips:
-        if not _is_ip_public(ip_str):
-            return False, f"Bloqueado pela proteção SSRF: '{host}' resolve para IP privado/local ({ip_str})."
+        if not is_ip_public(ip_str):
+            return False, f"Bloqueado pela proteção SSRF: '{host}' resolve para IP privado/local."
 
     return True, ""
 
@@ -212,7 +211,16 @@ def _summarize_verdict(signals: list[PreExecSignal]) -> tuple[str, str]:
 
 def analyze_url_passive(url: str) -> PreExecutionReport:
     """Perform 100% passive lexical pre-execution analysis on a URL (zero network contact)."""
-    parsed = urllib.parse.urlparse(url.strip())
+    split = _parse_url(url)
+    if split is None:
+        return PreExecutionReport(
+            mode="PASSIVO (LEXICAL — SEM CONTATO COM O HOST)",
+            verdict="ATENÇÃO — INSPECIONAR ANTES DE ABRIR",
+            badge_level="warning",
+            signals=[PreExecSignal("medium", "URL malformada", "Porta ou endereço inválido; não é possível analisar o destino.")],
+            final_url_defanged=defang_ioc(url, "URL"),
+        )
+    parsed, explicit_port = split
     host = (parsed.hostname or "").lower().rstrip(".")
     path = urllib.parse.unquote(parsed.path or "")
     signals: list[PreExecSignal] = []
@@ -293,11 +301,11 @@ def analyze_url_passive(url: str) -> PreExecutionReport:
             )
         )
 
-    if parsed.port and parsed.port not in {80, 443}:
+    if explicit_port and explicit_port not in {80, 443}:
         signals.append(
             PreExecSignal(
                 severity="medium",
-                title=f"Porta não-padrão ({parsed.port})",
+                title=f"Porta não-padrão ({explicit_port})",
                 detail="Serviços maliciosos e C2 frequentemente hospedam payloads em portas alternativas.",
             )
         )
@@ -494,15 +502,32 @@ def fetch_and_inspect_url_in_memory(
     signals = list(passive.signals)
     redirect_chain: list[dict] = []
     current_url = url.strip()
+    ok, reason = validate_public_url(current_url)
+    if ok and not _FETCH_LIMITER.allow():
+        ok, reason = False, "Muitas inspeções neste momento. Aguarde um minuto e tente de novo."
+    if not ok:
+        passive.fetch_error = reason
+        return passive, None
+    with Deadline(TOTAL_DEADLINE) as deadline:
+        return _fetch(current_url, timeout, max_bytes, passive, signals, redirect_chain, deadline)
+
+
+def _fetch(
+    current_url: str,
+    timeout: float,
+    max_bytes: int,
+    passive: PreExecutionReport,
+    signals: list[PreExecSignal],
+    redirect_chain: list[dict],
+    deadline: Deadline,
+) -> tuple[PreExecutionReport, ArtifactLabResult | None]:
     initial_host = (urllib.parse.urlparse(current_url).hostname or "").lower()
-
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
-
+    session = public_session(deadline)
     resp: requests.Response | None = None
     try:
         for hop in range(MAX_REDIRECTS + 1):
-            ok, reason = validate_public_url(current_url)
+            # O primeiro endereço já foi validado; a conexão confere o IP de novo em todos os saltos
+            ok, reason = validate_public_url(current_url) if hop else (True, "")
             if not ok:
                 passive.fetch_error = reason
                 passive.redirect_chain = redirect_chain
@@ -543,23 +568,9 @@ def fetch_and_inspect_url_in_memory(
             )
 
         # Stream strictly into RAM with hard byte cap
-        chunks: list[bytes] = []
-        total_read = 0
-        truncated = False
-        for chunk in resp.iter_content(chunk_size=65536):
-            if not chunk:
-                continue
-            remaining = max_bytes - total_read
-            if len(chunk) > remaining:
-                chunks.append(chunk[:remaining])
-                total_read += remaining
-                truncated = True
-                break
-            chunks.append(chunk)
-            total_read += len(chunk)
-        resp.close()
-
-        payload = b"".join(chunks)
+        payload, truncated = read_capped(resp, max_bytes)
+        if deadline.expired:
+            raise requests.Timeout
         if truncated:
             signals.append(
                 PreExecSignal(
@@ -582,8 +593,13 @@ def fetch_and_inspect_url_in_memory(
             http_status=resp.status_code,
         )
         return report, lab
-    except requests.RequestException as exc:
-        passive.fetch_error = f"Não foi possível baixar o conteúdo da URL em RAM: {exc}"
+    except (requests.RequestException, HTTPError, ValueError, OSError) as exc:
+        if deadline.expired:
+            passive.fetch_error = f"O servidor demorou mais de {TOTAL_DEADLINE:.0f} s e a inspeção foi encerrada."
+        elif BlockedAddressError.__name__ in repr(exc) or "não-público" in str(exc):
+            passive.fetch_error = "Bloqueado pela proteção SSRF: o host mudou para um endereço não-público durante a conexão."
+        else:
+            passive.fetch_error = f"Não foi possível baixar o conteúdo da URL em RAM ({type(exc).__name__})."
         passive.redirect_chain = redirect_chain
         return passive, None
     finally:

@@ -132,7 +132,7 @@ def _family_name(campaign: CampaignCorrelationResult, lab: ArtifactLabResult) ->
     signature = str((lab.metadata or {}).get("signature") or "").strip()
     if (
         signature
-        and signature.upper() not in {"N/D", "NONE", "NULL"}
+        and signature.upper() not in {"N/D", "NONE", "NULL", "NÃO CLASSIFICADO"}
         and not signature.startswith("Upload Local")
         and not signature.startswith("Inspeção Pré-Execução")
     ):

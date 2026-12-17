@@ -45,7 +45,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Create or Modify System Process: Launch Agent",
         "tactic": "Persistence",
         "url": "https://attack.mitre.org/techniques/T1543/001/",
-        "d3fend": "D3-FBA (File-based Analysis) / D3-FE (File Eviction) — Monitorar ~/Library/LaunchAgents/*.plist e launchctl load",
+        "d3fend": "D3-FIM (File Integrity Monitoring) / D3-FEV (File Eviction) — Monitorar ~/Library/LaunchAgents/*.plist e launchctl load",
         "patterns": ["launchagents", "launchctl", "com.test.simple", ".plist", "gfskjsnghdjsvuxj"],
     },
     {
@@ -93,7 +93,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Subvert Trust Controls: Gatekeeper Bypass",
         "tactic": "Defense Evasion",
         "url": "https://attack.mitre.org/techniques/T1553/001/",
-        "d3fend": "D3-FBA — Bloquear execução de binários Mach-O ad-hoc (TeamIdentifier: not set) e alertar xattr -d quarantine",
+        "d3fend": "D3-EAL (Executable Allowlisting) — Bloquear execução de binários Mach-O ad-hoc (TeamIdentifier: not set) e alertar xattr -d quarantine",
         "patterns": ["com.apple.quarantine", "xattr", "ad-hoc", "ubf-"],
     },
     {
@@ -101,7 +101,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Credentials from Password Stores: Keychain",
         "tactic": "Credential Access",
         "url": "https://attack.mitre.org/techniques/T1555/001/",
-        "d3fend": "D3-CSPP (Credential Storage Protection) — Device-Bound Sessions / alertas em security find-generic-password",
+        "d3fend": "D3-CH (Credential Hardening) / D3-PSA — Alertas em security find-generic-password",
         "patterns": ["find-generic-password", "keychain", "stealer"],
     },
     {
@@ -133,7 +133,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Boot or Logon Autostart Execution: Registry Run Keys / Startup",
         "tactic": "Persistence",
         "url": "https://attack.mitre.org/techniques/T1547/001/",
-        "d3fend": "D3-RKM — Monitoramento de chaves Run/RunOnce no Windows Registry e pasta Startup",
+        "d3fend": "D3-USICA (User Session Init Config Analysis) — Monitoramento de chaves Run/RunOnce no Windows Registry e pasta Startup",
         "patterns": ["currentversion\\run", "reg add", "\\programs\\startup", "hkcu\\software\\microsoft\\windows"],
     },
     {
@@ -141,7 +141,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Process Injection",
         "tactic": "Defense Evasion / Privilege Escalation",
         "url": "https://attack.mitre.org/techniques/T1055/",
-        "d3fend": "D3-PFA — Detectar cadeias VirtualAllocEx + WriteProcessMemory + CreateRemoteThread",
+        "d3fend": "D3-PCSV (Process Code Segment Verification) — Detectar cadeias VirtualAllocEx + WriteProcessMemory + CreateRemoteThread",
         "patterns": ["virtualallocex", "writeprocessmemory", "createremotethread", "ntunmapviewofsection", "queueuserapc"],
     },
     {
@@ -157,7 +157,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Scheduled Task/Job: Scheduled Task",
         "tactic": "Persistence / Execution",
         "url": "https://attack.mitre.org/techniques/T1053/005/",
-        "d3fend": "D3-STJA — Auditar criação de tarefas via schtasks (Event ID 4698)",
+        "d3fend": "D3-SJA (Scheduled Job Analysis) — Auditar criação de tarefas via schtasks (Event ID 4698)",
         "patterns": ["schtasks"],
     },
     {
@@ -173,7 +173,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Credentials from Password Stores: Credentials from Web Browsers",
         "tactic": "Credential Access",
         "url": "https://attack.mitre.org/techniques/T1555/003/",
-        "d3fend": "D3-CSPP — Monitorar processos não-browser acessando Login Data, Local State e CryptUnprotectData",
+        "d3fend": "D3-PSA (Process Spawn Analysis) — Monitorar processos não-browser acessando Login Data, Local State e CryptUnprotectData",
         "patterns": ["login data", "local state", "chrome\\user data", "edge\\user data", "firefox\\profiles", "cryptunprotectdata", "wallet.dat", "metamask"],
     },
     {
@@ -181,7 +181,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Obfuscated Files or Information: Software Packing",
         "tactic": "Defense Evasion",
         "url": "https://attack.mitre.org/techniques/T1027/002/",
-        "d3fend": "D3-FBA — Desempacotamento estático/sandboxing de binários com seções UPX ou alta entropia",
+        "d3fend": "D3-DA (Dynamic Analysis) — Desempacotamento estático/sandboxing de binários com seções UPX ou alta entropia",
         "patterns": ["upx0", "upx1", "upx!"],
     },
     {
@@ -197,7 +197,7 @@ _MITRE_RULES: list[dict] = [
         "name": "Inhibit System Recovery",
         "tactic": "Impact",
         "url": "https://attack.mitre.org/techniques/T1490/",
-        "d3fend": "D3-SBR — Bloquear remoção de Shadow Copies (vssadmin / bcdedit) via EDR",
+        "d3fend": "D3-PSA (Process Spawn Analysis) — Bloquear remoção de Shadow Copies (vssadmin / bcdedit) via EDR",
         "patterns": ["vssadmin", "bcdedit", "wbadmin"],
     },
 ]
