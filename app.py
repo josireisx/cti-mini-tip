@@ -336,6 +336,13 @@ if st.session_state["app_view"] == "landing":
     )
     st.stop()
 
+# Ao sair da página inicial, o Streamlit mantém os elementos antigos esmaecidos até a análise terminar.
+# Esconde esses restos da página inicial para não aparecerem por cima da plataforma.
+st.html(
+    "<style>:is(.st-key-stage, .st-key-hero_panel, .st-key-hero_copy, .st-key-outro_panel, .st-key-outro_copy)"
+    " [data-stale='true'] { display: none !important; }</style>"
+)
+
 # Secrets read exclusively behind the scenes from st.secrets / env
 secrets = load_secrets()
 
