@@ -32,6 +32,8 @@ from core.demo_data import (
 
 USER_AGENT = "Josi-Analyzer-Malware-Web/2.0 (Safe-InMemory-HexLab)"
 MALWAREBAZAAR_API = "https://mb-api.abuse.ch/api/v1/"
+MB_CONNECT_TIMEOUT = 6.0
+MB_READ_TIMEOUT = 25.0
 MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024  # 8 MB hard cap in memory
 ZIP_PASSWORD = b"infected"
 
@@ -415,12 +417,21 @@ def _fetch_malwarebazaar_live(
         headers["Auth-Key"] = secrets.abusech_auth_key
 
     try:
-        info_resp = requests.post(
-            MALWAREBAZAAR_API,
-            data={"query": "get_info", "hash": hash_value},
-            headers=headers,
-            timeout=secrets.http_timeout,
-        )
+        # abuse.ch costuma ficar lento: conexão curta, leitura longa e 1 nova tentativa em timeout
+        info_resp = None
+        for attempt in range(2):
+            try:
+                info_resp = requests.post(
+                    MALWAREBAZAAR_API,
+                    data={"query": "get_info", "hash": hash_value},
+                    headers=headers,
+                    timeout=(MB_CONNECT_TIMEOUT, max(secrets.http_timeout, MB_READ_TIMEOUT)),
+                )
+                break
+            except requests.Timeout:
+                if attempt == 1:
+                    raise
+                time.sleep(1.0)
         if info_resp.status_code != 200:
             return None, None, f"MalwareBazaar retornou HTTP {info_resp.status_code}."
         info_json = info_resp.json()
@@ -452,7 +463,7 @@ def _fetch_malwarebazaar_live(
                 MALWAREBAZAAR_API,
                 data={"query": "get_file", "sha256_hash": sha256},
                 headers=headers,
-                timeout=max(secrets.http_timeout, 18.0),
+                timeout=(MB_CONNECT_TIMEOUT, max(secrets.http_timeout, MB_READ_TIMEOUT)),
             )
             if dl_resp.status_code != 429:
                 break
@@ -484,6 +495,20 @@ def _fetch_malwarebazaar_live(
             _MB_CACHE[sha256.lower()] = (time.time(), metadata, sample_bytes)
 
         return metadata, sample_bytes, "Amostra baixada e aberta exclusivamente em memória (RAM)."
+    except requests.Timeout:
+        return (
+            None,
+            None,
+            "O MalwareBazaar (abuse.ch) está lento e não respondeu a tempo, mesmo após nova tentativa. "
+            "Tente de novo em alguns minutos ou envie o .zip (senha infected) no upload seguro em memória abaixo.",
+        )
+    except requests.ConnectionError:
+        return (
+            None,
+            None,
+            "Não foi possível conectar ao MalwareBazaar (abuse.ch) agora. "
+            "Tente de novo em alguns minutos ou envie o .zip (senha infected) no upload seguro em memória abaixo.",
+        )
     except Exception as exc:
         return None, None, f"Falha na consulta ao MalwareBazaar: {exc}"
 
