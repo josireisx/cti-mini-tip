@@ -11,7 +11,7 @@ Plataforma web de **Inteligência de Ameaças (CTI)** e **Engenharia de Detecç�
 | **03** | **Campanhas & RSS** (`core/case3_campaign.py`) | Leitura de feeds RSS públicos de CTI (BleepingComputer, The Hacker News, ESET e Censys) cruzada com tags e famílias da comunidade. | Atribuição de campanha + referências oficiais |
 | **04** | **Lab Hex / ASCII** (`core/case4_hex_lab.py`) | Download do MalwareBazaar ou upload local de arquivos/`.zip` (`infected`) lidos exclusivamente em memória RAM (`io.BytesIO`, limite 8 MB, zero disco e zero execução). | Visualizador Hex/ASCII com destaque de C2s, URLs e shell |
 | **05** | **MITRE & SOC** (`core/case5_soc_outputs.py`) | Mapeamento automático para MITRE ATT&CK e contramedidas MITRE D3FEND a partir das evidências coletadas. | Download imediato em `.yar`, `.spl` e `.json` |
-| **06** | **Triagem com IA (API)** (`core/ai_triage.py`) | Envia o indicador à API do desafio ([meli-cti-challenge](https://github.com/josireisx/meli-cti-challenge)): VirusTotal v3, filtro de ruído de sandbox e agente **LangGraph + Gemini** para atribuir a família, com gravação em SQLite. Aba protegida por senha, porque consome cota paga. | Veredito, família, TTPs, IoCs, D3FEND, relatório HTML e JSON da API |
+| **06** | **Triagem com IA (API)** (`core/ai_triage.py`) | Envia o indicador à API de triagem ([cti-mini-tip-api](https://github.com/josireisx/cti-mini-tip-api)): VirusTotal v3, filtro de ruído de sandbox e agente **LangGraph + Gemini** para atribuir a família, com gravação em SQLite. Aba protegida por senha, porque consome cota paga. | Veredito, família, TTPs, IoCs, D3FEND, relatório HTML e JSON da API |
 
 ### Uma entrega, dois componentes
 

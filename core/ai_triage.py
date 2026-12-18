@@ -1,4 +1,4 @@
-"""Cliente da API de triagem com IA (meli-cti-challenge: FastAPI + LangGraph + Gemini).
+"""Cliente da API de triagem com IA (cti-mini-tip-api: FastAPI + LangGraph + Gemini).
 
 O site faz a triagem por consenso de fontes. Para a atribuição de família com IA, ele chama
 a API publicada, que guarda as chaves do VirusTotal e do Gemini. O endereço, a chave da API e a
@@ -8,6 +8,7 @@ senha da aba vêm só de st.secrets ou de variáveis de ambiente, nunca do visit
 from __future__ import annotations
 
 import hmac
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -74,7 +75,9 @@ def password_ok(cfg: TriageApiConfig, typed: str) -> bool:
     """Sem senha configurada a aba fica liberada; com senha, a comparação é em tempo constante."""
     if not cfg.needs_password:
         return True
-    return hmac.compare_digest((typed or "").encode(), cfg.ui_password.encode())
+    # Ignora espaços nas pontas e diferenças de acentuação (Mac e Windows codificam acentos de formas diferentes)
+    norm = lambda v: unicodedata.normalize("NFC", (v or "").strip()).encode()
+    return hmac.compare_digest(norm(typed), norm(cfg.ui_password))
 
 
 def supported(ioc_type: str) -> bool:

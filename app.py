@@ -461,7 +461,7 @@ if result is None:
         "<div class='ml-workflow-row'><div class='ml-wf-name'>3. Campanhas e RSS</div><div class='ml-wf-desc'>Correlaciona tags da comunidade com BleepingComputer, The Hacker News, ESET e Censys ao vivo.</div></div>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>4. Lab Hex / ASCII</div><div class='ml-wf-desc'>Inspeciona amostras do MalwareBazaar ou arquivos locais .zip (senha infected) 100% em memória RAM.</div></div>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>5. MITRE e SOC</div><div class='ml-wf-desc'>Mapeia técnicas ATT&amp;CK e D3FEND e gera downloads em YARA (.yar), Splunk SPL (.spl) e JSON.</div></div>"
-        "<div class='ml-workflow-row'><div class='ml-wf-name'>6. Triagem com IA (API)</div><div class='ml-wf-desc'>Envia o indicador à API do desafio, que filtra o ruído da sandbox e usa LangGraph com Gemini para atribuir a família.</div></div>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>6. Triagem com IA (API)</div><div class='ml-wf-desc'>Envia o indicador à API de triagem, que filtra o ruído da sandbox e usa LangGraph com Gemini para atribuir a família.</div></div>"
         "</div>"
     )
     st.stop()
@@ -934,7 +934,7 @@ with tab5:
 
 
 # ===========================================================================
-# TAB 6 — Triagem com IA pela API (meli-cti-challenge: LangGraph + Gemini)
+# TAB 6 — Triagem com IA pela API (cti-mini-tip-api: LangGraph + Gemini)
 # ===========================================================================
 _PT = {
     "malicious": "Malicioso", "suspicious": "Suspeito", "benign": "Benigno", "inconclusive": "Inconclusivo",
@@ -1043,11 +1043,11 @@ def _render_ai_outcome(outcome: TriageOutcome) -> None:
 
 with tab6:
     st.html(
-        "<div class='ml-tab-heading'>Triagem com IA pela API do desafio</div>"
+        "<div class='ml-tab-heading'>Triagem com IA pela API</div>"
         "<div class='ml-tab-meta'><span>FastAPI + LangGraph + Gemini</span><span>·</span><span>VirusTotal v3</span><span>·</span><span>SQLite</span></div>"
     )
     st.caption(
-        "As abas 1 a 5 decidem por consenso de fontes, sem IA. Esta aba envia o indicador à API do desafio, "
+        "As abas 1 a 5 decidem por consenso de fontes, sem IA. Esta aba envia o indicador à API de triagem, "
         "que filtra o ruído da sandbox, usa um agente LangGraph com Gemini para atribuir a família e grava o resultado."
     )
     ai_cfg = load_triage_config()

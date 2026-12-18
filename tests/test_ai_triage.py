@@ -89,3 +89,12 @@ def test_erros_viram_mensagem_clara():
 def test_link_externo_nao_vira_link_do_relatorio():
     s = FakeSession(FakeResp(200, {"triage_report": {}, "report_url": "https://evil.example/x"}))
     assert run_triage(CFG, "SHA-256", PHEXIA_SHA256, session=s).report_url == ""
+
+
+def test_password_ignores_spaces_and_accent_form():
+    import unicodedata
+    from core.ai_triage import TriageApiConfig, password_ok
+    cfg = TriageApiConfig(base_url="https://x.example", api_key="k", ui_password="Seção1")
+    assert password_ok(cfg, "  Seção1 ")
+    assert password_ok(cfg, unicodedata.normalize("NFD", "Seção1"))
+    assert not password_ok(cfg, "secao1")
