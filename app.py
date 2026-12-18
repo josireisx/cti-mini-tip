@@ -11,6 +11,8 @@ Interface destilada (/impeccable distill):
 from __future__ import annotations
 
 import html
+from datetime import datetime
+import json
 import sys
 import time
 import streamlit as st
@@ -31,6 +33,7 @@ from core.case4_hex_lab import (
     inspect_uploaded_bytes_in_memory,
 )
 from core.case5_soc_outputs import SOCArtifactsResult, generate_soc_artifacts
+from core.ai_triage import TriageOutcome, load_triage_config, password_ok, run_triage, supported
 from core.config import AppSecrets, load_secrets
 from core.demo_data import (
     PHEXIA_DOMAIN,
@@ -451,6 +454,7 @@ if result is None:
         "<div class='ml-workflow-row'><div class='ml-wf-name'>3. Campanhas e RSS</div><div class='ml-wf-desc'>Correlaciona tags da comunidade com BleepingComputer, The Hacker News, ESET e Censys ao vivo.</div></div>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>4. Lab Hex / ASCII</div><div class='ml-wf-desc'>Inspeciona amostras do MalwareBazaar ou arquivos locais .zip (senha infected) 100% em memória RAM.</div></div>"
         "<div class='ml-workflow-row'><div class='ml-wf-name'>5. MITRE e SOC</div><div class='ml-wf-desc'>Mapeia técnicas ATT&amp;CK e D3FEND e gera downloads em YARA (.yar), Splunk SPL (.spl) e JSON.</div></div>"
+        "<div class='ml-workflow-row'><div class='ml-wf-name'>6. Triagem com IA (API)</div><div class='ml-wf-desc'>Envia o indicador à API do desafio, que filtra o ruído da sandbox e usa LangGraph com Gemini para atribuir a família.</div></div>"
         "</div>"
     )
     st.stop()
@@ -477,13 +481,14 @@ render_verdict(ioc, consensus, campaign, lab, soc, elapsed_sec, pre_exec=pre_exe
 # ---------------------------------------------------------------------------
 # 5-Stage Navigation Tabs
 # ---------------------------------------------------------------------------
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
         "1. Triagem e Defang",
         "2. Consenso (≥ 3)",
         "3. Campanhas e RSS",
         "4. Lab Hex / ASCII",
         "5. MITRE e SOC",
+        "6. Triagem com IA (API)",
     ]
 )
 
@@ -919,3 +924,153 @@ with tab5:
             type="primary",
         )
         st.code(soc.json_report, language="json")
+
+
+# ===========================================================================
+# TAB 6 — Triagem com IA pela API (meli-cti-challenge: LangGraph + Gemini)
+# ===========================================================================
+_PT = {
+    "malicious": "Malicioso", "suspicious": "Suspeito", "benign": "Benigno", "inconclusive": "Inconclusivo",
+    "critical": "Crítica", "high": "Alta", "medium": "Média", "low": "Baixa", "info": "Informativa",
+}
+_AI_MAX_TRIES = 5
+
+
+def _txt(value: object) -> None:
+    """Texto vindo do modelo é exibido sem interpretar Markdown nem HTML."""
+    st.html(f"<div class='ml-ai-text'>{html.escape(str(value or ''))}</div>")
+
+
+def _render_ai_outcome(outcome: TriageOutcome) -> None:
+    if not outcome.ok:
+        if outcome.status_code == 401:
+            st.error(f"A API recusou o pedido: {outcome.error}")
+        else:
+            st.error(outcome.error)
+        return
+
+    data = outcome.data
+    rep = data.get("triage_report") or {}
+    meta = "resultado do cache da API (SQLite)" if data.get("cached") else "análise nova, gravada no SQLite da API"
+    when = str(data.get("analyzed_at") or "")
+    try:
+        when = datetime.fromisoformat(when.replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M UTC")
+    except ValueError:
+        when = when or "—"
+    st.caption(f"Analisado em {when} · {meta}")
+
+    if outcome.kind == "hash":
+        attr = rep.get("malware_attribution") or {}
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Veredito", _PT.get(rep.get("verdict"), rep.get("verdict", "—")))
+        c2.metric("Severidade", _PT.get(rep.get("severity"), rep.get("severity", "—")))
+        c3.metric("Risco", f"{rep.get('risk_score', '—')}/100")
+        st.markdown("**Família atribuída**")
+        _txt(f"{attr.get('family_name') or '—'} · confiança {_PT.get(attr.get('confidence'), attr.get('confidence', '—'))}")
+        st.markdown("**Justificativa**")
+        _txt(attr.get("reasoning"))
+        st.markdown("**Resumo executivo**")
+        _txt(rep.get("executive_summary"))
+
+        ttps = [
+            {"ID ATT&CK": t.get("technique_id"), "Tática": t.get("tactic"), "Técnica": t.get("technique_name"), "Evidência": t.get("evidence")}
+            for t in rep.get("ttps") or []
+        ]
+        if ttps:
+            st.markdown("**TTPs mapeadas pelo agente**")
+            st.dataframe(ttps, width="stretch", hide_index=True)
+
+        iocs = rep.get("iocs") or {}
+        rows = [{"Tipo": k.upper(), "Valor": iocs.get(k)} for k in ("sha256", "sha1", "md5") if iocs.get(k)]
+        labels = {"domains": "Domínio", "ips": "IP", "urls": "URL", "file_paths": "Arquivo", "commands": "Comando", "registry_keys": "Registro", "mutexes": "Mutex"}
+        for k, label in labels.items():
+            rows += [{"Tipo": label, "Valor": v} for v in iocs.get(k) or []]
+        if rows:
+            st.markdown("**IoCs extraídos**")
+            st.dataframe(rows, width="stretch", hide_index=True)
+        noise = rep.get("filtered_noise") or []
+        if noise:
+            st.caption(f"{len(noise)} itens de ruído da sandbox foram descartados antes da IA e não entram como IoC.")
+    else:
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Veredito", str(rep.get("verdict", "—")).replace("_", " "))
+        c2.metric("Severidade", _PT.get(rep.get("severity"), rep.get("severity", "—")))
+        c3.metric("Risco", f"{rep.get('risk_score', '—')}/100")
+        c4.metric("Confiança", _PT.get(rep.get("confidence"), rep.get("confidence", "—")))
+        st.markdown("**Papel na infraestrutura**")
+        _txt(rep.get("infrastructure_role"))
+        st.markdown("**Resumo executivo**")
+        _txt(rep.get("executive_summary"))
+        fams = rep.get("probable_malware_families") or []
+        if fams:
+            st.markdown("**Famílias prováveis**")
+            _txt(", ".join(map(str, fams)))
+        leads = rep.get("pivoting_leads") or []
+        if leads:
+            st.markdown("**Pistas para pivoting**")
+            st.dataframe([{"Pista": x} for x in leads], width="stretch", hide_index=True)
+
+    d3 = [
+        {"D3FEND": m.get("d3fend_id"), "Tática": m.get("tactic"), "Técnica": m.get("technique_name"), "Recomendação": m.get("recommendation")}
+        for m in rep.get("d3fend_mitigations") or []
+    ]
+    if d3:
+        st.markdown("**Mitigações MITRE D3FEND**")
+        st.dataframe(d3, width="stretch", hide_index=True)
+    recs = rep.get("analyst_recommendations") or []
+    if recs:
+        st.markdown("**Próximos passos**")
+        st.dataframe([{"Recomendação": r} for r in recs], width="stretch", hide_index=True)
+
+    b1, b2 = st.columns(2)
+    if outcome.report_url:
+        b1.link_button("Abrir relatório HTML da API", outcome.report_url, width="stretch")
+    b2.download_button(
+        "Baixar JSON da API",
+        data=json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"),
+        file_name=f"api_triagem_{outcome.kind}.json",
+        mime="application/json",
+        width="stretch",
+    )
+
+
+with tab6:
+    st.html(
+        "<div class='ml-tab-heading'>Triagem com IA pela API do desafio</div>"
+        "<div class='ml-tab-meta'><span>FastAPI + LangGraph + Gemini</span><span>·</span><span>VirusTotal v3</span><span>·</span><span>SQLite</span></div>"
+    )
+    st.caption(
+        "As abas 1 a 5 decidem por consenso de fontes, sem IA. Esta aba envia o indicador à API do desafio, "
+        "que filtra o ruído da sandbox, usa um agente LangGraph com Gemini para atribuir a família e grava o resultado."
+    )
+    ai_cfg = load_triage_config()
+    if not ai_cfg.configured:
+        st.info("A integração com a API não está configurada neste ambiente (TRIAGE_API_URL e TRIAGE_API_KEY nos segredos).")
+    elif not supported(ioc.ioc_type):
+        st.info(f"A API analisa SHA-256, domínio, IPv4 ou URL. Este indicador é {ioc.ioc_type}.")
+    elif ai_cfg.needs_password and not st.session_state.get("ai_unlocked"):
+        tries = int(st.session_state.get("ai_tries", 0))
+        if tries >= _AI_MAX_TRIES:
+            st.error("Muitas tentativas. Recarregue a página para tentar de novo.")
+        else:
+            with st.form("ai_unlock_form"):
+                typed = st.text_input(
+                    "Senha da triagem com IA",
+                    type="password",
+                    help="Protege a cota do VirusTotal e do Gemini, pagas pela autora. Solicite a senha a ela.",
+                )
+                if st.form_submit_button("Liberar"):
+                    if password_ok(ai_cfg, typed):
+                        st.session_state["ai_unlocked"] = True
+                        st.rerun()
+                    st.session_state["ai_tries"] = tries + 1
+                    st.error("Senha incorreta.")
+    else:
+        force_ai = st.checkbox("Ignorar o cache da API e reprocessar", value=False)
+        ai_key = f"ai::{ioc.ioc_type}::{ioc.normalized}"
+        if st.button("Executar triagem com IA", type="primary"):
+            with st.spinner("Consultando o VirusTotal e executando o agente LangGraph com Gemini. A primeira chamada pode levar até 1 minuto."):
+                st.session_state[ai_key] = run_triage(ai_cfg, ioc.ioc_type, ioc.normalized, ioc.extracted_domain, force_ai)
+        ai_outcome = st.session_state.get(ai_key)
+        if ai_outcome is not None:
+            _render_ai_outcome(ai_outcome)

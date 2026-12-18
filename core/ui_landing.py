@@ -578,6 +578,7 @@ button[data-testid="stSidebarCollapsedControl"],
 @media (max-width: 720px) { .ml-workflow-row { grid-template-columns: 1fr; gap: 0.2rem; } }
 
 .ml-tab-heading { font-family: 'Space Grotesk', sans-serif; font-size: var(--role-heading); font-weight: 700; letter-spacing: -0.02em; color: var(--ml-navy); margin: 0.85rem 0 0.35rem 0; }
+.ml-ai-text { font-size: 0.95rem; line-height: 1.6; color: var(--ink-primary); margin: 0.15rem 0 1rem 0; white-space: pre-wrap; max-width: 78ch; }
 .ml-tab-meta { font-size: 0.82rem; color: var(--ink-muted); margin: 0 0 1rem 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0.65rem; }
 .ml-prose-body { font-size: 0.91rem; line-height: 1.6; color: var(--ink-primary); max-width: 72ch; }
 
